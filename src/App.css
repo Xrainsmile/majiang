@@ -2074,3 +2074,140 @@ body {
   margin-top: 4px;
   font-size: 0.9rem;
 }
+
+/* ============================================================
+   胡牌计分明细
+   ============================================================ */
+.hu-detail-section {
+  margin: 12px 0 16px;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, rgba(0,0,0,0.25) 0%, rgba(40,20,0,0.25) 100%);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 215, 0, 0.2);
+}
+
+.hu-detail-title {
+  font-size: 1.1rem;
+  color: #ffd700;
+  margin-bottom: 12px;
+  font-weight: bold;
+  text-align: center;
+  letter-spacing: 2px;
+}
+
+.hu-detail-row {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-left: 3px solid #f39c12;
+}
+
+.hu-detail-row:last-child {
+  margin-bottom: 0;
+}
+
+.hu-detail-row.is-human {
+  background: rgba(255, 215, 0, 0.08);
+  border-color: rgba(255, 215, 0, 0.15);
+  border-left-color: #ffd700;
+}
+
+.hu-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.hu-detail-name {
+  font-weight: bold;
+  font-size: 1rem;
+}
+
+.hu-detail-type {
+  font-size: 0.9rem;
+  font-weight: bold;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: rgba(243, 156, 18, 0.2);
+  color: #f39c12;
+}
+
+.hu-detail-tile-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.hu-detail-label {
+  font-size: 0.85rem;
+  color: #a8d8a8;
+  white-space: nowrap;
+  min-width: 50px;
+}
+
+.hu-detail-tile-name {
+  font-size: 0.85rem;
+  color: #ddd;
+}
+
+.hu-detail-fans {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.hu-detail-fan-tags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.hu-detail-fan-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: bold;
+  background: rgba(231, 76, 60, 0.2);
+  color: #e74c3c;
+  border: 1px solid rgba(231, 76, 60, 0.3);
+}
+
+.hu-detail-calc {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.hu-detail-formula {
+  font-size: 0.85rem;
+  color: #ddd;
+  font-family: 'Courier New', monospace;
+}
+
+.hu-detail-pay {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+.hu-detail-pay-info {
+  font-size: 0.85rem;
+  color: #ccc;
+}
+
+.final-scores-title {
+  font-size: 1rem;
+  color: #ffd700;
+  margin-bottom: 8px;
+  font-weight: bold;
+  text-align: center;
+  letter-spacing: 2px;
+}

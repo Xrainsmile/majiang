@@ -274,6 +274,7 @@ export function dealCards(dealerIndex: number, diceResult?: DiceResult): GameSta
     lastDiscard: null,
     huCount: 0,
     gangSettlements: [],
+    huResults: [],
     remainingTiles,
     turnCount: 0,
     diceResult: dice,

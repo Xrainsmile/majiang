@@ -100,6 +100,16 @@ export interface GameUIState {
   }[];
   /** 是否流局 */
   isLiuJu: boolean;
+  /** 胡牌结算记录（用于展示计分明细） */
+  huResults: {
+    playerIndex: number;
+    fans: FanType[];
+    totalFan: number;
+    isSelfDraw: boolean;
+    fromPlayer?: number;
+    totalScore: number;
+    winTile?: TileCode;
+  }[];
 }
 
 // ============================================================
@@ -163,6 +173,7 @@ export function useGame() {
     gangSettlements: [],
     chaJiaoResults: [],
     isLiuJu: false,
+    huResults: [],
   });
 
   // 同步控制器状态到 UI
@@ -213,6 +224,7 @@ export function useGame() {
       })),
       chaJiaoResults: prev.chaJiaoResults,
       isLiuJu: prev.isLiuJu,
+      huResults: prev.huResults,
     }));
   }, []);
 
@@ -420,6 +432,22 @@ export function useGame() {
           break;
         }
         case 'round_end': {
+          // 将胡牌明细更新到 UI 状态
+          const settlement = controllerRef.current?.getSettlement();
+          if (settlement?.huResults && settlement.huResults.length > 0) {
+            setUIState(prev => ({
+              ...prev,
+              huResults: settlement.huResults.map((hr: any) => ({
+                playerIndex: hr.playerIndex,
+                fans: hr.huResult?.fans ?? [],
+                totalFan: hr.huResult?.totalFan ?? 1,
+                isSelfDraw: hr.isSelfDraw ?? false,
+                fromPlayer: hr.fromPlayer,
+                totalScore: hr.totalScore ?? 0,
+                winTile: hr.huResult?.winTile,
+              })),
+            }));
+          }
           // 将本局得分叠加到累计积分并持久化
           const names = playerNamesRef.current;
           const state = controllerRef.current?.getState();
@@ -477,6 +505,7 @@ export function useGame() {
       chatBubbles: [],
       chaJiaoResults: [],
       isLiuJu: false,
+      huResults: [],
     }));
     syncState();
   }, [syncState]);

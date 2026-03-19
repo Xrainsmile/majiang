@@ -712,22 +712,76 @@ export default function App() {
               </div>
             )}
 
-            <div className="final-scores">
-              {state.players.map(p => (
-                <div key={p.index} className={`score-row ${p.index === 0 ? 'is-human' : ''}`}>
-                  <span>{genderIcon(p.gender)} {p.name}</span>
-                  <span className={p.roundScore >= 0 ? 'score-positive' : 'score-negative'}>
-                    {p.roundScore >= 0 ? '+' : ''}{p.roundScore}
-                  </span>
-                  <span style={{ fontWeight: 'bold', marginLeft: 8 }}>💰{p.score}</span>
-                  {p.isHu && <span className="hu-tag">胡</span>}
-                </div>
-              ))}
-            </div>
+            {/* 胡牌计分明细 */}
+            {state.huResults.length > 0 && (
+              <div className="hu-detail-section">
+                <div className="hu-detail-title">🀄 胡牌明细</div>
+                {state.huResults.map((hr, i) => {
+                  const huPlayer = state.players[hr.playerIndex];
+                  if (!huPlayer) return null;
+                  const fanNames = hr.fans.map(f => FAN_NAMES[f] || f);
+                  const BASE_POINT = 5;
+                  // 计算每人付的分
+                  const activePayers = state.players.filter(p => !p.isHu || (p.isHu && state.huResults.findIndex(h => h.playerIndex === p.index) > i)).length;
+                  return (
+                    <div key={i} className={`hu-detail-row ${hr.playerIndex === 0 ? 'is-human' : ''}`}>
+                      <div className="hu-detail-header">
+                        <span className="hu-detail-name">{genderIcon(huPlayer.gender)} {huPlayer.name}</span>
+                        <span className="hu-detail-type">{hr.isSelfDraw ? '🀄 自摸' : '🏆 点炮胡'}</span>
+                      </div>
+                      {/* 胡的牌 */}
+                      {hr.winTile !== undefined && (
+                        <div className="hu-detail-tile-row">
+                          <span className="hu-detail-label">胡牌：</span>
+                          <TileDisplay code={hr.winTile} disabled size="small" />
+                          <span className="hu-detail-tile-name">{tileName(hr.winTile)}</span>
+                        </div>
+                      )}
+                      {/* 番型 */}
+                      <div className="hu-detail-fans">
+                        <span className="hu-detail-label">番型：</span>
+                        <div className="hu-detail-fan-tags">
+                          {fanNames.map((name, j) => (
+                            <span key={j} className="hu-detail-fan-tag">{name}</span>
+                          ))}
+                        </div>
+                      </div>
+                      {/* 计算公式 */}
+                      <div className="hu-detail-calc">
+                        <span className="hu-detail-label">计算：</span>
+                        <span className="hu-detail-formula">
+                          {hr.totalFan}番 × {BASE_POINT}底分 = {hr.totalFan * BASE_POINT}分
+                          {hr.isSelfDraw ? ` × ${state.players.filter(p => p.index !== hr.playerIndex).filter(p => {
+                            // 计算当时未胡的人数：在此胡牌之前还没胡的玩家
+                            const huBefore = state.huResults.filter((h, idx) => idx < i).map(h => h.playerIndex);
+                            return !huBefore.includes(p.index);
+                          }).length}家` : ''}
+                        </span>
+                      </div>
+                      {/* 付分详情 */}
+                      <div className="hu-detail-pay">
+                        {hr.isSelfDraw ? (
+                          <span className="hu-detail-pay-info">
+                            其余未胡玩家每人付 <span className="score-negative">-{hr.totalFan * BASE_POINT}</span>
+                            ，共收 <span className="score-positive">+{hr.totalScore}</span>
+                          </span>
+                        ) : (
+                          <span className="hu-detail-pay-info">
+                            {state.players[hr.fromPlayer!]?.name ?? '?'} 点炮，付 <span className="score-negative">-{hr.totalScore}</span>
+                            ，{huPlayer.name} 收 <span className="score-positive">+{hr.totalScore}</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {/* 杠结算明细（刮风下雨） */}
             {state.gangSettlements && state.gangSettlements.length > 0 && (
               <div className="gang-settle-list">
-                <div className="gang-settle-title">📋 杠牌结算明细</div>
+                <div className="gang-settle-title">💨 刮风下雨明细</div>
                 {state.gangSettlements.map((gs, i) => {
                   const gangPlayerName = state.players[gs.player]?.name ?? `P${gs.player}`;
                   const isAnGang = gs.type === 'an_gang';
@@ -745,6 +799,21 @@ export default function App() {
                 })}
               </div>
             )}
+
+            {/* 最终得分汇总 */}
+            <div className="final-scores">
+              <div className="final-scores-title">📊 本局得分</div>
+              {state.players.map(p => (
+                <div key={p.index} className={`score-row ${p.index === 0 ? 'is-human' : ''}`}>
+                  <span>{genderIcon(p.gender)} {p.name}</span>
+                  <span className={p.roundScore >= 0 ? 'score-positive' : 'score-negative'}>
+                    {p.roundScore >= 0 ? '+' : ''}{p.roundScore}
+                  </span>
+                  <span style={{ fontWeight: 'bold', marginLeft: 8 }}>💰{p.score}</span>
+                  {p.isHu && <span className="hu-tag">胡</span>}
+                </div>
+              ))}
+            </div>
             <div className="btn-start-wrap" onClick={() => {
               setDiceAnimDone(false);
               startGame();

@@ -613,7 +613,8 @@ export class GameController {
 
     // 计分（基础5分 × 番数）
     const BASE_POINT = 5;
-    const totalScore = (huResult.totalFan || 1) * BASE_POINT;
+    const totalFan = huResult.totalFan || 1;
+    const totalScore = totalFan * BASE_POINT;
     if (isSelfDraw) {
       // 自摸：其余未胡玩家每人付 totalScore
       for (const other of this.state.players) {
@@ -626,6 +627,15 @@ export class GameController {
       this.state.players[fromPlayer].score -= totalScore;
       player.score += totalScore;
     }
+
+    // 记录胡牌结算信息（用于结算界面展示明细）
+    this.state.huResults.push({
+      playerIndex,
+      huResult,
+      fromPlayer,
+      isSelfDraw,
+      totalScore,
+    });
 
     this.emit('hu', {
       playerIndex,
@@ -642,14 +652,17 @@ export class GameController {
     if (shouldGameEnd(this.state)) {
       this.endRound();
     } else {
-      // 继续游戏
+      // 继续游戏——血战到底，剩余玩家继续打
       if (isSelfDraw) {
-        // 自摸后下一个玩家
+        // 自摸后：自摸者退出，从自摸者的下一个活跃玩家继续
         const next = getNextActivePlayer(playerIndex, this.state.players);
+        this.log('胡牌', `自摸后继续：P${playerIndex}退出，P${next}开始摸牌`);
         this.startTurn(next);
       } else {
-        // 点炮后，被点炮者的下家继续
-        const next = getNextActivePlayer(playerIndex, this.state.players);
+        // 点炮后：胡牌者退出，从点炮者(出牌者)的下家继续摸牌
+        // 注意：是从出牌者的下一个活跃玩家继续，不是从胡牌者的下家
+        const next = getNextActivePlayer(fromPlayer!, this.state.players);
+        this.log('胡牌', `点炮后继续：P${playerIndex}胡P${fromPlayer}的牌退出，P${next}开始摸牌`);
         this.startTurn(next);
       }
     }
@@ -849,9 +862,16 @@ export class GameController {
       this.emit('liu_ju', { settlement: liuJuResult });
     } else {
       // 正常结束（3家胡牌或其他）
+      // 将记录的胡牌信息构建到结算结果中
       this.roundSettlement = {
         scoreChanges: this.state.players.map(p => p.score),
-        huResults: [],
+        huResults: this.state.huResults.map(hr => ({
+          playerIndex: hr.playerIndex,
+          huResult: hr.huResult,
+          fromPlayer: hr.fromPlayer,
+          isSelfDraw: hr.isSelfDraw,
+          totalScore: hr.totalScore,
+        })),
         gangResults: this.state.gangSettlements,
       };
     }
@@ -911,6 +931,7 @@ export class GameController {
       lastDiscard: null,
       huCount: 0,
       gangSettlements: [],
+      huResults: [],
       remainingTiles: new Map(),
       turnCount: 0,
       diceResult: null,

@@ -267,6 +267,15 @@ export interface GameState {
   /** 本局的杠牌结算记录 */
   gangSettlements: GangSettlement[];
 
+  /** 本局的胡牌结算记录（血战到底可能有多人胡） */
+  huResults: {
+    playerIndex: number;
+    huResult: HuResult;
+    fromPlayer?: number;
+    isSelfDraw: boolean;
+    totalScore: number;
+  }[];
+
   /** 每种牌在牌山+手牌中的剩余数量（AI 用于推算） */
   remainingTiles: Map<TileCode, number>;
 
@@ -328,11 +337,13 @@ export interface OpponentProfile {
 export interface RoundSettlement {
   /** 各玩家最终得分变化 */
   scoreChanges: number[];
-  /** 胡牌信息 */
+  /** 胡牌信息（血战到底可能多人胡） */
   huResults: {
     playerIndex: number;
     huResult: HuResult;
     fromPlayer?: number; // 点炮者
+    isSelfDraw?: boolean;
+    totalScore?: number;  // 本次胡牌的总得分
   }[];
   /** 流局查叫结果 */
   chaJiaoResults?: {
