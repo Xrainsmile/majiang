@@ -659,7 +659,59 @@ export default function App() {
       {state.phase === GamePhase.GameOver && !state.huAnnouncement && (
         <div className="game-over-overlay">
           <div className="game-over-card">
-            <h2>🏁 本局结束</h2>
+            <h2>{state.isLiuJu ? '🀫 流局 · 查叫结算' : '🏁 本局结束'}</h2>
+
+            {/* 流局查叫详情 */}
+            {state.isLiuJu && state.chaJiaoResults.length > 0 && (
+              <div className="cha-jiao-section">
+                <div className="cha-jiao-title">📋 查叫结果</div>
+                {state.chaJiaoResults.map((r, i) => {
+                  const p = state.players[r.playerIndex];
+                  if (!p) return null;
+                  return (
+                    <div key={i} className={`cha-jiao-row ${r.isTing ? 'cha-jiao-ting' : 'cha-jiao-no-ting'} ${r.playerIndex === 0 ? 'is-human' : ''}`}>
+                      <div className="cha-jiao-player">
+                        <span className="cha-jiao-name">{genderIcon(p.gender)} {p.name}</span>
+                        {r.isHuaZhu ? (
+                          <span className="cha-jiao-status cha-status-huazhu">🐷 花猪</span>
+                        ) : r.isTing ? (
+                          <span className="cha-jiao-status cha-status-ting">✅ 有叫</span>
+                        ) : (
+                          <span className="cha-jiao-status cha-status-no-ting">❌ 无叫</span>
+                        )}
+                      </div>
+                      {/* 有叫时显示等哪些牌 */}
+                      {r.isTing && r.waitTiles && r.waitTiles.length > 0 && (
+                        <div className="cha-jiao-wait">
+                          <span className="cha-jiao-wait-label">听：</span>
+                          <div className="cha-jiao-wait-tiles">
+                            {r.waitTiles.map((code, j) => (
+                              <TileDisplay key={j} code={code} disabled size="small" />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {/* 无叫/花猪时显示赔付 */}
+                      {!r.isTing && r.penalty > 0 && (
+                        <div className="cha-jiao-penalty">
+                          <span className="score-negative">赔付 -{r.penalty}</span>
+                        </div>
+                      )}
+                      {/* 有叫时显示收入（从 scoreChanges） */}
+                      {r.isTing && r.penalty === 0 && (
+                        <div className="cha-jiao-income">
+                          {(() => {
+                            const sc = state.players[r.playerIndex]?.roundScore ?? 0;
+                            return sc > 0 ? <span className="score-positive">+{sc}</span> : null;
+                          })()}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="final-scores">
               {state.players.map(p => (
                 <div key={p.index} className={`score-row ${p.index === 0 ? 'is-human' : ''}`}>

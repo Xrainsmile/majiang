@@ -340,6 +340,7 @@ export interface RoundSettlement {
     isTing: boolean;
     isHuaZhu: boolean;  // 是否花猪（有未打完的缺门牌）
     penalty: number;     // 赔付金额
+    waitTiles?: TileCode[];  // 听牌列表（有叫时显示）
   }[];
   /** 杠牌结算汇总 */
   gangResults: GangSettlement[];

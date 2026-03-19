@@ -1113,11 +1113,14 @@ export function settleGang(
 /**
  * 流局查叫结算
  * 规则：
- * 1. 未听牌的玩家需要赔给已听牌的玩家"最大可能的分数"（查大叫）
- * 2. 花猪（手牌中仍有定缺花色的牌）需要顶格赔偿
- * 3. 流局且未听牌的玩家，需退回本局杠牌所得（刮风下雨退回）
+ * 1. 流局时检查所有未胡玩家是否听牌（有叫）
+ * 2. 有叫（听牌）= 胜利方，无叫（未听牌）= 失败方
+ * 3. 无叫玩家需赔给有叫玩家"最大可能的分数"（查大叫） × 基础分
+ * 4. 花猪（手牌中仍有定缺花色的牌）需要顶格赔偿
+ * 5. 流局且未听牌的玩家，需退回本局杠牌所得（刮风下雨退回）
  */
 export function settleLiuJu(players: PlayerState[], gameState: GameState): RoundSettlement {
+  const BASE_POINT = 5;
   const scoreChanges = new Array(PLAYER_COUNT).fill(0);
   const chaJiaoResults: RoundSettlement['chaJiaoResults'] = [];
 
@@ -1125,13 +1128,14 @@ export function settleLiuJu(players: PlayerState[], gameState: GameState): Round
   const playerTingInfo: {
     isTing: boolean;
     isHuaZhu: boolean;
-    maxScore: number; // 听牌玩家的最大可能得分
+    maxScore: number; // 听牌玩家的最大可能得分（已乘以基础分）
+    waitTiles: TileCode[]; // 听哪些牌
   }[] = [];
 
   for (const player of players) {
     if (player.isHu) {
       // 已胡的玩家不参与流局结算
-      playerTingInfo.push({ isTing: true, isHuaZhu: false, maxScore: 0 });
+      playerTingInfo.push({ isTing: true, isHuaZhu: false, maxScore: 0, waitTiles: [] });
       continue;
     }
 
@@ -1141,11 +1145,11 @@ export function settleLiuJu(players: PlayerState[], gameState: GameState): Round
       : false;
 
     if (isHuaZhu) {
-      playerTingInfo.push({ isTing: false, isHuaZhu: true, maxScore: 0 });
+      playerTingInfo.push({ isTing: false, isHuaZhu: true, maxScore: 0, waitTiles: [] });
       continue;
     }
 
-    // 检查是否听牌
+    // 检查是否听牌（有叫）
     const tingInfo = checkTing(
       player.hand,
       player.melds,
@@ -1155,25 +1159,25 @@ export function settleLiuJu(players: PlayerState[], gameState: GameState): Round
 
     let maxScore = 0;
     if (tingInfo.isTing) {
-      // 取最大可能得分
-      maxScore = Math.max(...tingInfo.waitDetails.map(d => d.score), 0);
+      // 取最大可能得分 × 基础分
+      const maxFan = Math.max(...tingInfo.waitDetails.map(d => d.score), 1);
+      maxScore = maxFan * BASE_POINT;
     }
 
-    playerTingInfo.push({ isTing: tingInfo.isTing, isHuaZhu: false, maxScore });
+    playerTingInfo.push({
+      isTing: tingInfo.isTing,
+      isHuaZhu: false,
+      maxScore,
+      waitTiles: tingInfo.waitTiles,
+    });
   }
 
-  // 结算：未听/花猪 赔 听牌玩家
+  // 结算：无叫（未听/花猪）赔给有叫（听牌）玩家
   for (let i = 0; i < PLAYER_COUNT; i++) {
     if (players[i].isHu) continue;
 
     const info = playerTingInfo[i];
-
-    chaJiaoResults!.push({
-      playerIndex: i,
-      isTing: info.isTing,
-      isHuaZhu: info.isHuaZhu,
-      penalty: 0, // 下面计算
-    });
+    let totalPenalty = 0;
 
     if (info.isHuaZhu) {
       // 花猪：赔给所有听牌玩家顶格（最大番型 × 2 的惩罚）
@@ -1184,19 +1188,29 @@ export function settleLiuJu(players: PlayerState[], gameState: GameState): Round
           const penalty = otherInfo.maxScore * 2; // 顶格赔偿
           scoreChanges[i] -= penalty;
           scoreChanges[j] += penalty;
+          totalPenalty += penalty;
         }
       }
     } else if (!info.isTing) {
-      // 未听牌：赔给听牌玩家其最大可能得分
+      // 无叫（未听牌）：赔给有叫玩家其最大可能得分
       for (let j = 0; j < PLAYER_COUNT; j++) {
         if (j === i || players[j].isHu) continue;
         const otherInfo = playerTingInfo[j];
         if (otherInfo.isTing) {
           scoreChanges[i] -= otherInfo.maxScore;
           scoreChanges[j] += otherInfo.maxScore;
+          totalPenalty += otherInfo.maxScore;
         }
       }
     }
+
+    chaJiaoResults!.push({
+      playerIndex: i,
+      isTing: info.isTing,
+      isHuaZhu: info.isHuaZhu,
+      penalty: totalPenalty,
+      waitTiles: info.waitTiles,
+    });
   }
 
   // 流局退回杠分：未听牌玩家退回本局暗杠(下雨)所得

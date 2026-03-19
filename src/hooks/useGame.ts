@@ -90,6 +90,16 @@ export interface GameUIState {
   justDrawnTile: TileCode | null;
   /** 杠牌结算记录（刮风下雨明细） */
   gangSettlements: { type: string; player: number; from?: number; score: number }[];
+  /** 流局查叫结果 */
+  chaJiaoResults: {
+    playerIndex: number;
+    isTing: boolean;
+    isHuaZhu: boolean;
+    penalty: number;
+    waitTiles?: TileCode[];
+  }[];
+  /** 是否流局 */
+  isLiuJu: boolean;
 }
 
 // ============================================================
@@ -151,6 +161,8 @@ export function useGame() {
     huAnnouncement: null,
     justDrawnTile: null,
     gangSettlements: [],
+    chaJiaoResults: [],
+    isLiuJu: false,
   });
 
   // 同步控制器状态到 UI
@@ -199,6 +211,8 @@ export function useGame() {
         from: gs.from,
         score: gs.score,
       })),
+      chaJiaoResults: prev.chaJiaoResults,
+      isLiuJu: prev.isLiuJu,
     }));
   }, []);
 
@@ -376,6 +390,21 @@ export function useGame() {
         }
         case 'liu_ju': {
           addLog('流局！查叫结算中...');
+          // 将查叫结果更新到 UI 状态
+          const ljSettlement = event.data?.settlement;
+          if (ljSettlement?.chaJiaoResults) {
+            setUIState(prev => ({
+              ...prev,
+              chaJiaoResults: ljSettlement.chaJiaoResults.map((r: any) => ({
+                playerIndex: r.playerIndex,
+                isTing: r.isTing,
+                isHuaZhu: r.isHuaZhu,
+                penalty: r.penalty,
+                waitTiles: r.waitTiles,
+              })),
+              isLiuJu: true,
+            }));
+          }
           // 只让1个人说话（避免多人同时说流局语音）
           const ljCandidates = [0, 1, 2, 3].filter(() => Math.random() < 0.4);
           if (ljCandidates.length > 0) {
@@ -446,6 +475,8 @@ export function useGame() {
       ...prev,
       eventLog: [],
       chatBubbles: [],
+      chaJiaoResults: [],
+      isLiuJu: false,
     }));
     syncState();
   }, [syncState]);
