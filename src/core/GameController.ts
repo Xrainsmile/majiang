@@ -83,6 +83,12 @@ export class GameController {
   /** 是否正在等待真人玩家操作 */
   private waitingForHuman: boolean = false;
 
+  /** 等待操作的上下文（用于区分自摸/点炮、记录出牌者） */
+  private pendingContext: {
+    isSelfDraw: boolean;
+    fromPlayer?: number;
+  } | null = null;
+
   /** 当前局的结算结果 */
   private roundSettlement: RoundSettlement | null = null;
 
@@ -151,6 +157,7 @@ export class GameController {
     this.roundSettlement = null;
     this.waitingForHuman = false;
     this.pendingActions = [];
+    this.pendingContext = null;
 
     // 掷骰子
     const diceResult = rollDice(dealerIndex);
@@ -282,16 +289,25 @@ export class GameController {
     this.pendingActions = [];
 
     switch (action) {
-      case ActionType.Hu:
-        this.executeHu(0, tile!);
+      case ActionType.Hu: {
+        // 从 pendingContext 获取准确的自摸/点炮信息
+        const ctx = this.pendingContext;
+        const fromPlayer = ctx && !ctx.isSelfDraw ? ctx.fromPlayer : undefined;
+        this.log('真人操作', `胡牌 tile=${tile} isSelfDraw=${ctx?.isSelfDraw} fromPlayer=${fromPlayer}`);
+        this.pendingContext = null;
+        this.executeHu(0, tile!, fromPlayer);
         break;
+      }
       case ActionType.Peng:
+        this.pendingContext = null;
         this.executePeng(0, tile!);
         break;
       case ActionType.Gang:
+        this.pendingContext = null;
         this.executeGang(0, tile!, gangType!);
         break;
       case ActionType.Pass:
+        this.pendingContext = null;
         this.afterDiscardCheck();
         break;
     }
@@ -379,6 +395,7 @@ export class GameController {
           // 真人玩家：等待操作
           this.pendingActions = [...selfActions, { type: ActionType.Pass }];
           this.waitingForHuman = true;
+          this.pendingContext = { isSelfDraw: true };
           this.emit('wait_action', {
             playerIndex,
             actions: this.pendingActions,
@@ -502,6 +519,7 @@ export class GameController {
       if (this.state.players[first.playerIndex].role === PlayerRole.Human) {
         this.pendingActions = [...first.actions, { type: ActionType.Pass }];
         this.waitingForHuman = true;
+        this.pendingContext = { isSelfDraw: false, fromPlayer };
         this.emit('wait_action', {
           playerIndex: first.playerIndex,
           actions: this.pendingActions,
@@ -533,6 +551,7 @@ export class GameController {
       if (this.state.players[first.playerIndex].role === PlayerRole.Human) {
         this.pendingActions = [...first.actions, { type: ActionType.Pass }];
         this.waitingForHuman = true;
+        this.pendingContext = { isSelfDraw: false, fromPlayer };
         this.emit('wait_action', {
           playerIndex: first.playerIndex,
           actions: this.pendingActions,
@@ -798,6 +817,7 @@ export class GameController {
         if (player.role === PlayerRole.Human) {
           this.pendingActions = [...selfActions, { type: ActionType.Pass }];
           this.waitingForHuman = true;
+          this.pendingContext = { isSelfDraw: true };
           this.emit('wait_action', {
             playerIndex,
             actions: this.pendingActions,
