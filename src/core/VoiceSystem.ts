@@ -310,8 +310,8 @@ const PRELOAD_CHECK_FILE = 'voices/tile_zigong_female_11.mp3';
 
 /** 语音优先级：数字越小优先级越高 */
 export enum VoicePriority {
-  TileCall = 1,   // 出牌报牌名 —— 最高
-  Action = 2,     // 碰/杠/胡等操作
+  Action = 1,     // 碰/杠/胡等操作 —— 最高（应该打断报牌）
+  TileCall = 2,   // 出牌报牌名
   Chat = 3,       // 闲聊 —— 最低
 }
 

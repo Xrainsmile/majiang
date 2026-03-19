@@ -1052,9 +1052,10 @@ export function getAvailableActions(
 
 /**
  * 杠牌分数结算（刮风下雨）
- * - 暗杠：其余3家各付2分
- * - 明杠（直杠）：点杠者付3分
- * - 补杠（面下杠）：其余3家各付1分
+ * 基础分 = 5
+ * - 明杠（直杠：他人打出第四张）：刮风，引杠者付 1×5=5
+ * - 补杠（面下杠：碰后自摸第四张）：刮风，未胡者各付 1×5=5
+ * - 暗杠（自摸四张未碰）：下雨，未胡者各付 2×5=10
  */
 export function settleGang(
   gangType: MeldType,
@@ -1062,17 +1063,21 @@ export function settleGang(
   fromPlayer: number | undefined,
   players: PlayerState[]
 ): GangSettlement {
+  const BASE_POINT = 5;
   let scorePerPerson = 0;
 
   switch (gangType) {
     case MeldType.AnGang:
-      scorePerPerson = 2;
+      // 下雨：2倍基础分
+      scorePerPerson = 2 * BASE_POINT; // 10
       break;
     case MeldType.MingGang:
-      scorePerPerson = 3; // 点杠者一人付
+      // 刮风：1倍基础分，引杠者一人付
+      scorePerPerson = 1 * BASE_POINT; // 5
       break;
     case MeldType.BuGang:
-      scorePerPerson = 1;
+      // 刮风：1倍基础分，未胡者各付
+      scorePerPerson = 1 * BASE_POINT; // 5
       break;
   }
 
@@ -1083,7 +1088,7 @@ export function settleGang(
     score: scorePerPerson,
   };
 
-  // 暗杠和补杠：其余3家各付
+  // 暗杠和补杠：其余未胡者各付
   if (gangType === MeldType.AnGang || gangType === MeldType.BuGang) {
     for (let i = 0; i < PLAYER_COUNT; i++) {
       if (i === gangPlayer || players[i].isHu) continue;
@@ -1092,7 +1097,7 @@ export function settleGang(
     }
   }
 
-  // 明杠：点杠者一人付
+  // 明杠：引杠者（打出那张牌的人）一人付
   if (gangType === MeldType.MingGang && fromPlayer !== undefined) {
     players[fromPlayer].score -= scorePerPerson;
     players[gangPlayer].score += scorePerPerson;
@@ -1110,6 +1115,7 @@ export function settleGang(
  * 规则：
  * 1. 未听牌的玩家需要赔给已听牌的玩家"最大可能的分数"（查大叫）
  * 2. 花猪（手牌中仍有定缺花色的牌）需要顶格赔偿
+ * 3. 流局且未听牌的玩家，需退回本局杠牌所得（刮风下雨退回）
  */
 export function settleLiuJu(players: PlayerState[], gameState: GameState): RoundSettlement {
   const scoreChanges = new Array(PLAYER_COUNT).fill(0);
@@ -1193,11 +1199,24 @@ export function settleLiuJu(players: PlayerState[], gameState: GameState): Round
     }
   }
 
+  // 流局退回杠分：未听牌玩家退回本局暗杠(下雨)所得
+  for (const gs of gameState.gangSettlements) {
+    const gangPlayerInfo = playerTingInfo[gs.player];
+    // 暗杠(下雨)的杠主未听牌时需要退回
+    if (gs.type === MeldType.AnGang && gangPlayerInfo && !gangPlayerInfo.isTing && !players[gs.player].isHu) {
+      for (let k = 0; k < PLAYER_COUNT; k++) {
+        if (k === gs.player || players[k].isHu) continue;
+        scoreChanges[gs.player] -= gs.score;
+        scoreChanges[k] += gs.score;
+      }
+    }
+  }
+
   return {
     scoreChanges,
     huResults: [],
     chaJiaoResults,
-    gangResults: [],
+    gangResults: gameState.gangSettlements,
   };
 }
 

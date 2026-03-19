@@ -1,9 +1,26 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useGame, ChatBubble } from './hooks/useGame';
-import { GamePhase, Suit, ActionType, TileCode, codeToSuit, codeToSuitValue, tileName, MeldType, DiceResult, WallSegment } from './core/types';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useGame, ChatBubble, HuAnnouncement } from './hooks/useGame';
+import { GamePhase, Suit, ActionType, TileCode, codeToSuit, codeToSuitValue, tileName, MeldType, FanType, DiceResult, WallSegment } from './core/types';
 import { Gender } from './core/NamePool';
 import { getMuted, setMuted } from './core/VoiceSystem';
 import './App.css';
+
+// ===== 番型中文名称 =====
+const FAN_NAMES: Record<string, string> = {
+  [FanType.PingHu]: '平胡',
+  [FanType.PengPengHu]: '碰碰胡',
+  [FanType.QingYiSe]: '清一色',
+  [FanType.QiDui]: '七对',
+  [FanType.JinGouDiao]: '金钩钓',
+  [FanType.DaiYaoJiu]: '带幺九',
+  [FanType.QingQiDui]: '清七对',
+  [FanType.LongQiDui]: '龙七对',
+  [FanType.QingDui]: '清碰碰胡',
+  [FanType.JiangDui]: '将对',
+  [FanType.MenQing]: '门清',
+  [FanType.TianHu]: '天胡',
+  [FanType.DiHu]: '地胡',
+};
 
 // ===== GitHub 麻将素材 =====
 const TILE_BASE_URL = 'https://raw.githubusercontent.com/FluffyStuff/riichi-mahjong-tiles/master/Export/Regular';
@@ -18,12 +35,13 @@ function getTileImageUrl(code: TileCode): string {
 const TILE_BACK_URL = `${TILE_BASE_URL}/Back.png`;
 
 /** 牌面渲染组件 — 带立体边框 */
-function TileDisplay({ code, onClick, selected, disabled, dimmed, size = 'normal' }: {
+function TileDisplay({ code, onClick, selected, disabled, dimmed, glowing, size = 'normal' }: {
   code: TileCode;
   onClick?: () => void;
   selected?: boolean;
   disabled?: boolean;
   dimmed?: boolean;
+  glowing?: boolean;
   size?: 'normal' | 'medium' | 'small';
 }) {
   const cls = [
@@ -32,6 +50,7 @@ function TileDisplay({ code, onClick, selected, disabled, dimmed, size = 'normal
     selected ? 'tile-selected' : '',
     dimmed ? 'tile-dimmed' : '',
     disabled ? 'tile-disabled' : '',
+    glowing ? 'tile-glowing' : '',
   ].filter(Boolean).join(' ');
 
   return (
@@ -122,10 +141,75 @@ function Dice3DCube({ targetValue, rolling, delay }: {
   );
 }
 
+// ===== 胡牌大展示组件 =====
+function HuBanner({ announcement, onDismiss }: {
+  announcement: HuAnnouncement;
+  onDismiss: () => void;
+}) {
+  const icon = announcement.gender === 'female' ? '👩' : '👨';
+  const huTypeText = announcement.isSelfDraw ? '自摸' : '胡牌';
+  const fanNames = announcement.fans.map(f => FAN_NAMES[f] || f);
+  const winTileUrl = getTileImageUrl(announcement.winTile);
+
+  return (
+    <div className="hu-announce-overlay" onClick={onDismiss}>
+      <div className="hu-announce-container">
+        {/* 顶部光效 */}
+        <div className="hu-announce-glow" />
+
+        {/* 大字标题 */}
+        <div className="hu-announce-title">
+          {announcement.isSelfDraw ? '🀄 自摸！' : '🏆 胡了！'}
+        </div>
+
+        {/* 玩家信息 */}
+        <div className="hu-announce-player">
+          <span className="hu-announce-icon">{icon}</span>
+          <span className="hu-announce-name">{announcement.playerName}</span>
+          <span className="hu-announce-type">{huTypeText}</span>
+        </div>
+
+        {/* 胡的牌 */}
+        <div className="hu-announce-tile-wrap">
+          <div className="hu-announce-tile-label">胡牌</div>
+          <div className="hu-announce-tile">
+            <img src={winTileUrl} alt={tileName(announcement.winTile)} draggable={false} />
+          </div>
+          <div className="hu-announce-tile-name">{tileName(announcement.winTile)}</div>
+        </div>
+
+        {/* 番型列表 */}
+        {fanNames.length > 0 && (
+          <div className="hu-announce-fans">
+            {fanNames.map((name, i) => (
+              <span key={i} className="hu-announce-fan-tag">{name}</span>
+            ))}
+          </div>
+        )}
+
+        {/* 番数 */}
+        <div className="hu-announce-score">
+          <span className="hu-announce-fan-num">{announcement.totalFan}</span>
+          <span className="hu-announce-fan-label">番</span>
+        </div>
+
+        {/* 点炮者 */}
+        {!announcement.isSelfDraw && announcement.fromPlayerName && (
+          <div className="hu-announce-from">
+            点炮：{announcement.fromPlayerName}
+          </div>
+        )}
+
+        <div className="hu-announce-hint">点击任意处继续</div>
+      </div>
+    </div>
+  );
+}
+
 // ===== 骰子动画组件 =====
-function DiceAnimation({ diceResult, onComplete }: {
+function DiceAnimation({ diceResult, onConfirm }: {
   diceResult: DiceResult;
-  onComplete: () => void;
+  onConfirm: () => void;
 }) {
   const [rolling, setRolling] = useState(true);
   const [showResult, setShowResult] = useState(false);
@@ -137,13 +221,11 @@ function DiceAnimation({ diceResult, onComplete }: {
       // 停止后0.6秒显示结果
       setTimeout(() => {
         setShowResult(true);
-        // 再过1.0秒完成
-        setTimeout(onComplete, 1000);
       }, 600);
     }, 1800);
 
     return () => clearTimeout(rollTimer);
-  }, [diceResult, onComplete]);
+  }, [diceResult]);
 
   const sideNames = ['庄家(你)', '下家', '对家', '上家'];
 
@@ -155,14 +237,19 @@ function DiceAnimation({ diceResult, onComplete }: {
         <Dice3DCube targetValue={diceResult.die2} rolling={rolling} delay={0.08} />
       </div>
       {showResult && (
-        <div className="dice-result-info">
-          <div className="dice-sum">
-            {diceResult.die1} + {diceResult.die2} = <span className="dice-total">{diceResult.total}</span>
+        <>
+          <div className="dice-result-info">
+            <div className="dice-sum">
+              {diceResult.die1} + {diceResult.die2} = <span className="dice-total">{diceResult.total}</span>
+            </div>
+            <div className="dice-detail">
+              {sideNames[diceResult.drawSide]}方位摸牌 · 留{diceResult.startStack}墩
+            </div>
           </div>
-          <div className="dice-detail">
-            {sideNames[diceResult.drawSide]}方位摸牌 · 留{diceResult.startStack}墩
-          </div>
-        </div>
+          <button className="btn-dice-confirm" onClick={onConfirm}>
+            ✅ 确认开始发牌
+          </button>
+        </>
       )}
     </div>
   );
@@ -279,9 +366,27 @@ function DealingAnimation({ progress, dealerIndex, playerNames }: {
 }
 
 export default function App() {
-  const { state, startGame, discard, doAction } = useGame();
+  const { state, startGame, discard, doAction, dismissHuAnnouncement, confirmDice } = useGame();
   const [diceAnimDone, setDiceAnimDone] = useState(false);
   const [muted, setMutedState] = useState(getMuted());
+  const boardRef = useRef<HTMLDivElement>(null);
+
+  // 动态缩放：根据窗口宽度缩放 game-board
+  useEffect(() => {
+    const DESIGN_WIDTH = 1300;
+    const updateScale = () => {
+      const el = boardRef.current;
+      if (!el) return;
+      const vw = window.innerWidth;
+      const scale = Math.min(1, vw / DESIGN_WIDTH);
+      el.style.transform = `scale(${scale})`;
+      // 缩放后修正高度，避免底部被截断
+      el.style.height = `${100 / scale}vh`;
+    };
+    updateScale();
+    window.addEventListener('resize', updateScale);
+    return () => window.removeEventListener('resize', updateScale);
+  }, [state.phase]);
 
   const toggleMute = () => {
     const newMuted = !muted;
@@ -336,7 +441,10 @@ export default function App() {
       <div className="game-container">
         <DiceAnimation
           diceResult={state.diceResult}
-          onComplete={() => setDiceAnimDone(true)}
+          onConfirm={() => {
+            setDiceAnimDone(true);
+            confirmDice();
+          }}
         />
       </div>
     );
@@ -366,7 +474,7 @@ export default function App() {
 
   return (
     <div className="game-container">
-      <div className="game-board">
+      <div className="game-board" ref={boardRef}>
         {/* 顶部：对面玩家(2号) */}
         <div className="player-area player-top">
           <OpponentTop player={topPlayer} isCurrent={state.currentPlayer === 2} isDealer={state.dealerIndex === 2} />
@@ -379,10 +487,13 @@ export default function App() {
             <OpponentSide player={leftPlayer} isCurrent={state.currentPlayer === 3} side="left" isDealer={state.dealerIndex === 3} />
           </div>
 
-          {/* 中间：牌池&信息 */}
+          {/* 中间：信息区 + 出牌池 */}
           <div className="center-area">
             <div className="game-info">
-              <span className="wall-count">🀫 牌山: {state.wallCount}</span>
+              <span className={`wall-count-big ${state.wallCount <= 5 ? 'wall-danger' : ''}`}>
+                🀫 牌山 <span className="wall-number">{state.wallCount}</span>
+                {state.wallCount <= 5 && state.wallCount > 0 && <span className="wall-warning">⚠ 即将流局!</span>}
+              </span>
               {state.diceResult && (
                 <span className="dice-badge">
                   🎲 {state.diceResult.die1}+{state.diceResult.die2}={state.diceResult.total}
@@ -393,12 +504,34 @@ export default function App() {
                  state.phase === GamePhase.GameOver ? '🏁 已结束' : '⏳'}
               </span>
             </div>
+            {/* 中间出牌池 — 展示所有已打出的牌 */}
             <div className="discard-pool">
-              {state.players.flatMap((p, pi) =>
-                p.discards.slice(-6).map((code, i) => (
-                  <TileDisplay key={`pool-${pi}-${i}`} code={code} disabled size="small" />
-                ))
-              )}
+              {/* 上家(对面 index=2)的出牌 */}
+              <div className="pool-row pool-top">
+                {state.players[2]?.discards.map((code, i) => (
+                  <TileDisplay key={`d2-${i}`} code={code} disabled size="small" />
+                ))}
+              </div>
+              <div className="pool-middle-row">
+                {/* 左家(index=3)的出牌 */}
+                <div className="pool-col pool-left-col">
+                  {state.players[3]?.discards.map((code, i) => (
+                    <TileDisplay key={`d3-${i}`} code={code} disabled size="small" />
+                  ))}
+                </div>
+                {/* 右家(index=1)的出牌 */}
+                <div className="pool-col pool-right-col">
+                  {state.players[1]?.discards.map((code, i) => (
+                    <TileDisplay key={`d1-${i}`} code={code} disabled size="small" />
+                  ))}
+                </div>
+              </div>
+              {/* 自己(index=0)的出牌 */}
+              <div className="pool-row pool-bottom">
+                {state.players[0]?.discards.map((code, i) => (
+                  <TileDisplay key={`d0-${i}`} code={code} disabled size="small" />
+                ))}
+              </div>
             </div>
           </div>
 
@@ -433,16 +566,45 @@ export default function App() {
             </div>
           )}
 
-          {/* 手牌 */}
+          {/* 手牌 — 刚摸的牌放最右边，些微间隔并发亮 */}
           <div className="hand-area">
-            {state.humanHand.map((code, i) => (
-              <TileDisplay
-                key={`hand-${code}-${i}`}
-                code={code}
-                disabled={!state.canDiscard}
-                onClick={() => state.canDiscard && discard(code)}
-              />
-            ))}
+            {(() => {
+              const drawn = state.justDrawnTile;
+              // 将手牌分为普通牌和刚摸的牌
+              let normalTiles = [...state.humanHand];
+              let drawnTile: TileCode | null = null;
+              if (drawn !== null) {
+                // 从末尾找到刚摸的那张（手牌是排序的，找最后一个匹配的）
+                const lastIdx = normalTiles.lastIndexOf(drawn);
+                if (lastIdx !== -1) {
+                  drawnTile = normalTiles.splice(lastIdx, 1)[0];
+                }
+              }
+              return (
+                <>
+                  {normalTiles.map((code, i) => (
+                    <TileDisplay
+                      key={`hand-${code}-${i}`}
+                      code={code}
+                      disabled={!state.canDiscard}
+                      onClick={() => state.canDiscard && discard(code)}
+                    />
+                  ))}
+                  {drawnTile !== null && (
+                    <>
+                      <div className="hand-drawn-gap" />
+                      <TileDisplay
+                        key={`drawn-${drawnTile}`}
+                        code={drawnTile}
+                        disabled={!state.canDiscard}
+                        onClick={() => state.canDiscard && discard(drawnTile!)}
+                        glowing
+                      />
+                    </>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/* 操作按钮 */}
@@ -483,15 +645,18 @@ export default function App() {
         );
       })}
 
-      {/* 事件日志 */}
-      <div className="event-log">
-        {state.eventLog.map((msg, i) => (
-          <div key={i} className="log-entry">{msg}</div>
-        ))}
-      </div>
+      {/* 事件日志 — 已隐藏，仅 console 输出 */}
 
-      {/* 游戏结束 */}
-      {state.phase === GamePhase.GameOver && (
+      {/* 胡牌大展示 */}
+      {state.huAnnouncement && (
+        <HuBanner
+          announcement={state.huAnnouncement}
+          onDismiss={dismissHuAnnouncement}
+        />
+      )}
+
+      {/* 游戏结束 — 等胡牌公告消失后再显示 */}
+      {state.phase === GamePhase.GameOver && !state.huAnnouncement && (
         <div className="game-over-overlay">
           <div className="game-over-card">
             <h2>🏁 本局结束</h2>
@@ -507,6 +672,27 @@ export default function App() {
                 </div>
               ))}
             </div>
+            {/* 杠结算明细（刮风下雨） */}
+            {state.gangSettlements && state.gangSettlements.length > 0 && (
+              <div className="gang-settle-list">
+                <div className="gang-settle-title">📋 杠牌结算明细</div>
+                {state.gangSettlements.map((gs, i) => {
+                  const gangPlayerName = state.players[gs.player]?.name ?? `P${gs.player}`;
+                  const isAnGang = gs.type === 'an_gang';
+                  const isBuGang = gs.type === 'bu_gang';
+                  const label = isAnGang ? '🌧 下雨(暗杠)' : '🌬 刮风(' + (isBuGang ? '补杠' : '直杠') + ')';
+                  const fromName = gs.from !== undefined ? (state.players[gs.from]?.name ?? `P${gs.from}`) : '';
+                  return (
+                    <div key={i} className="gang-settle-row">
+                      <span className="gang-settle-label">{label}</span>
+                      <span>{gangPlayerName}</span>
+                      <span className="score-positive">+{gs.score}{isAnGang || isBuGang ? '×每家' : ''}</span>
+                      {gs.from !== undefined && !isAnGang && !isBuGang && <span style={{color:'#e74c3c'}}>← {fromName}</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             <div className="btn-start-wrap" onClick={() => {
               setDiceAnimDone(false);
               startGame();
@@ -523,7 +709,7 @@ export default function App() {
               <span className="btn-start-ring" />
               <span className="btn-start-shadow" />
               <button className="btn-start">
-                🀄 再来一局
+                🀄 开启下一局
               </button>
             </div>
           </div>
@@ -555,6 +741,7 @@ function OpponentTop({ player, isCurrent, isDealer }: {
           <TileBack key={i} size="small" />
         ))}
       </div>
+      {/* 副露放在手牌下方（从对家视角是手牌前面，面向牌桌中间） */}
       {player.melds.length > 0 && (
         <div className="meld-area meld-small">
           {player.melds.map((meld: any, i: number) => (
@@ -566,11 +753,6 @@ function OpponentTop({ player, isCurrent, isDealer }: {
           ))}
         </div>
       )}
-      <div className="opponent-discards-row">
-        {player.discards.slice(-8).map((code, i) => (
-          <TileDisplay key={i} code={code} disabled size="small" />
-        ))}
-      </div>
     </div>
   );
 }
@@ -584,6 +766,27 @@ function OpponentSide({ player, isCurrent, side, isDealer }: {
 }) {
   if (!player) return null;
   const icon = player.gender === 'female' ? '👩' : '👨';
+
+  const handSection = (
+    <div className={`side-hand-row side-hand-${side}`}>
+      {Array.from({ length: Math.min(player.handSize, 13) }).map((_, i) => (
+        <TileBack key={i} size="small" />
+      ))}
+    </div>
+  );
+
+  const meldsSection = player.melds.length > 0 ? (
+    <div className={`side-melds side-melds-${side}`}>
+      {player.melds.map((meld: any, i: number) => (
+        <div key={i} className={`side-meld-group side-meld-${side}`}>
+          {meld.tiles.map((code: TileCode, j: number) => (
+            <TileDisplay key={j} code={code} disabled size="small" />
+          ))}
+        </div>
+      ))}
+    </div>
+  ) : null;
+
   return (
     <div className={`opponent-side ${side} ${isCurrent ? 'is-current' : ''} ${player.isHu ? 'is-hu' : ''}`}>
       <div className="opponent-header">
@@ -593,26 +796,13 @@ function OpponentSide({ player, isCurrent, side, isDealer }: {
         {player.isHu && <span className="hu-badge-small">胡</span>}
         {isCurrent && <span className="turn-indicator">◀</span>}
       </div>
-      <div className="side-hand-col">
-        {Array.from({ length: Math.min(player.handSize, 13) }).map((_, i) => (
-          <TileBack key={i} size="small" />
-        ))}
-      </div>
-      {player.melds.length > 0 && (
-        <div className="side-melds">
-          {player.melds.map((meld: any, i: number) => (
-            <div key={i} className="side-meld-group">
-              {meld.tiles.map((code: TileCode, j: number) => (
-                <TileDisplay key={j} code={code} disabled size="small" />
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="side-discards">
-        {player.discards.slice(-6).map((code, i) => (
-          <TileDisplay key={i} code={code} disabled size="small" />
-        ))}
+      {/* 手牌+副露水平排列：左侧=手牌在左副露在右，右侧=副露在左手牌在右 */}
+      <div className={`side-body side-body-${side}`}>
+        {side === 'left' ? (
+          <>{handSection}{meldsSection}</>
+        ) : (
+          <>{meldsSection}{handSection}</>
+        )}
       </div>
     </div>
   );

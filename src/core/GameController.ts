@@ -86,11 +86,21 @@ export class GameController {
   /** 当前局的结算结果 */
   private roundSettlement: RoundSettlement | null = null;
 
+  /** 日志开关 */
+  private enableLog: boolean = true;
+
   constructor(aiDelay: number = 800) {
     this.aiDelay = aiDelay;
     this.aiEngine = new AIEngine();
     // 初始化空状态
     this.state = this.createEmptyState();
+  }
+
+  /** 游戏日志输出 */
+  private log(tag: string, ...args: any[]): void {
+    if (this.enableLog) {
+      console.log(`[麻将][${tag}]`, ...args);
+    }
   }
 
   // ==================== 公开接口 ====================
@@ -133,6 +143,7 @@ export class GameController {
    * @param dealerIndex 庄家索引（默认0）
    */
   startNewRound(dealerIndex: number = 0): void {
+    this.log('开局', `庄家=P${dealerIndex}`);
     // 阶段1：掷骰子
     this.state = this.createEmptyState();
     this.state.dealerIndex = dealerIndex;
@@ -155,13 +166,22 @@ export class GameController {
 
     this.emit('wall_built', { wallSegments });
 
-    // 延迟后开始发牌（让骰子动画先播放）
+    // 等待 UI 确认骰子结果后再继续发牌
+    // UI 需要调用 confirmDice() 来触发发牌
+    this._pendingDeal = { dealerIndex, diceResult };
+  }
+
+  /** 存放待发牌信息，等骰子确认后使用 */
+  private _pendingDeal: { dealerIndex: number; diceResult: DiceResult } | null = null;
+
+  /** UI 确认骰子结果后调用，开始发牌 */
+  confirmDice(): void {
+    if (!this._pendingDeal) return;
+    const { dealerIndex, diceResult } = this._pendingDeal;
+    this._pendingDeal = null;
     if (this.aiDelay > 0) {
-      setTimeout(() => {
-        this.executeDeal(dealerIndex, diceResult);
-      }, 2800); // 骰子动画2.8秒
+      this.executeDeal(dealerIndex, diceResult);
     } else {
-      // 测试模式：立即执行
       this.executeDeal(dealerIndex, diceResult);
     }
   }
@@ -314,6 +334,7 @@ export class GameController {
    */
   private startTurn(playerIndex: number): void {
     if (shouldGameEnd(this.state)) {
+      this.log('回合', `游戏应结束，调用 endRound`);
       this.endRound();
       return;
     }
@@ -322,12 +343,14 @@ export class GameController {
     if (player.isHu) {
       // 跳过已胡玩家
       const next = getNextActivePlayer(playerIndex, this.state.players);
+      this.log('回合', `P${playerIndex} 已胡，跳到 P${next}`);
       this.startTurn(next);
       return;
     }
 
     this.state.currentPlayerIndex = playerIndex;
     this.state.turnCount++;
+    this.log('回合', `=== 第${this.state.turnCount}回合 P${playerIndex}(${player.role}) 牌山剩${this.state.wall.length}张 ===`);
 
     // 庄家第一回合已有14张，不用摸牌
     const isFirstDealerTurn = this.state.turnCount === 1 && playerIndex === this.state.dealerIndex;
@@ -335,6 +358,7 @@ export class GameController {
     if (!isFirstDealerTurn) {
       // 摸牌
       if (this.state.wall.length === 0) {
+        this.log('回合', `牌山空，流局`);
         this.endRound();
         return;
       }
@@ -342,6 +366,7 @@ export class GameController {
       const drawnTile = this.state.wall.pop()!;
       player.hand.push(drawnTile);
       updateRemainingTiles(this.state.remainingTiles, drawnTile, -1);
+      this.log('摸牌', `P${playerIndex} 摸到 ${tileName(drawnTile)}(${drawnTile}) 手牌数=${player.hand.length}`);
 
       this.emit('draw', { playerIndex, tile: drawnTile });
 
@@ -349,6 +374,7 @@ export class GameController {
       const selfActions = getAvailableActions(player, drawnTile, true, this.state);
 
       if (selfActions.length > 0) {
+        this.log('自摸检查', `P${playerIndex} 可选操作: ${selfActions.map(a => a.type).join(',')}`);
         if (player.role === PlayerRole.Human) {
           // 真人玩家：等待操作
           this.pendingActions = [...selfActions, { type: ActionType.Pass }];
@@ -363,6 +389,7 @@ export class GameController {
         } else {
           // AI 自动决策（带延迟，模拟思考）
           const decision = this.aiEngine.decideAction(player, selfActions, this.state);
+          this.log('AI决策', `P${playerIndex} 决定 ${decision.action} 理由:${decision.reason}`);
           if (decision.action === ActionType.Hu) {
             this.scheduleAI(() => {
               this.executeHu(playerIndex, drawnTile);
@@ -378,18 +405,21 @@ export class GameController {
           // 否则继续出牌
         }
       }
+    } else {
+      this.log('回合', `庄家P${playerIndex}首回合，不摸牌，手牌数=${player.hand.length}`);
     }
 
     // 出牌
     if (player.role === PlayerRole.Human) {
       // 更新听牌信息给 UI
       this.updateTingInfo(player);
-      // 等真人出牌（不做任何事，等 humanDiscard 被调用）
+      this.log('出牌', `等待人类P${playerIndex}出牌`);
     } else {
       // AI 出牌（带思考延迟，模拟真人看牌出牌的节奏）
       this.emit('ai_thinking', { playerIndex });
       this.scheduleAI(() => {
         const decision = this.aiEngine.getBestDiscard(player, this.state);
+        this.log('AI出牌', `P${playerIndex} 打出 ${tileName(decision.tile!)}(${decision.tile}) 理由:${decision.reason}`);
         this.executeDiscard(playerIndex, decision.tile!);
       }, 'think');
     }
@@ -419,7 +449,10 @@ export class GameController {
 
     // 从手牌移除
     const idx = player.hand.indexOf(tile);
-    if (idx === -1) return;
+    if (idx === -1) {
+      this.log('出牌', `⚠ P${playerIndex} 手牌中未找到 ${tileName(tile)}(${tile})`);
+      return;
+    }
     player.hand.splice(idx, 1);
     player.hand = sortHand(player.hand);
 
@@ -428,6 +461,7 @@ export class GameController {
     this.state.discardPool.push(tile);
     this.state.lastDiscard = { tile, playerIndex };
 
+    this.log('出牌', `P${playerIndex} 打出 ${tileName(tile)}(${tile}) 手牌剩${player.hand.length}张`);
     this.emit('discard', { playerIndex, tile, tileName: tileName(tile) });
 
     // 检查其他玩家是否可以碰/杠/胡
@@ -451,6 +485,7 @@ export class GameController {
       const actions = getAvailableActions(player, tile, false, this.state);
       if (actions.length > 0) {
         candidates.push({ playerIndex: idx, actions });
+        this.log('反应检查', `P${idx} 对 ${tileName(tile)} 可: ${actions.map(a => a.type).join(',')}`);
       }
     }
 
@@ -542,6 +577,7 @@ export class GameController {
   private executeHu(playerIndex: number, winTile: TileCode, fromPlayer?: number): void {
     const player = this.state.players[playerIndex];
     const isSelfDraw = fromPlayer === undefined;
+    this.log('胡牌', `🎉 P${playerIndex} ${isSelfDraw ? '自摸' : `胡P${fromPlayer}的牌`} ${tileName(winTile)}(${winTile})`);
 
     // 对于自摸，winTile 已在手牌末尾；需要去掉它再传入 checkHu（checkHu 会自己加回来）
     // 对于点炮，winTile 不在手牌中
@@ -559,25 +595,36 @@ export class GameController {
 
     if (!huResult.canHu) return;
 
+    // 点炮胡：从出牌者 discards 和牌池中移除被胡的牌
+    if (!isSelfDraw && fromPlayer !== undefined) {
+      const fromP = this.state.players[fromPlayer];
+      const discIdx = fromP.discards.lastIndexOf(winTile);
+      if (discIdx !== -1) fromP.discards.splice(discIdx, 1);
+      if (this.state.discardPool.length > 0 &&
+          this.state.discardPool[this.state.discardPool.length - 1] === winTile) {
+        this.state.discardPool.pop();
+      }
+    }
+
     // 标记胡牌
     this.state.huCount++;
     player.isHu = true;
     player.huOrder = this.state.huCount;
 
-    // 计分
-    const baseScore = huResult.totalFan || 1;
+    // 计分（基础5分 × 番数）
+    const BASE_POINT = 5;
+    const totalScore = (huResult.totalFan || 1) * BASE_POINT;
     if (isSelfDraw) {
-      // 自摸：其余未胡玩家每人付 baseScore
+      // 自摸：其余未胡玩家每人付 totalScore
       for (const other of this.state.players) {
         if (other.index === playerIndex || other.isHu) continue;
-        other.score -= baseScore;
-        player.score += baseScore;
+        other.score -= totalScore;
+        player.score += totalScore;
       }
     } else if (fromPlayer !== undefined) {
-      // 点炮：点炮者付 baseScore × 3（一人付）
-      // 四川麻将点炮规则：只有点炮者赔
-      this.state.players[fromPlayer].score -= baseScore;
-      player.score += baseScore;
+      // 点炮：点炮者付 totalScore（四川麻将只有点炮者赔）
+      this.state.players[fromPlayer].score -= totalScore;
+      player.score += totalScore;
     }
 
     this.emit('hu', {
@@ -612,6 +659,7 @@ export class GameController {
   private executePeng(playerIndex: number, tile: TileCode, fromPlayer?: number): void {
     const player = this.state.players[playerIndex];
     const from = fromPlayer ?? this.state.lastDiscard?.playerIndex;
+    this.log('碰牌', `P${playerIndex} 碰 ${tileName(tile)}(${tile}) 来自P${from}`);
 
     // 从手牌中移除2张
     let removed = 0;
@@ -624,6 +672,12 @@ export class GameController {
     if (this.state.discardPool.length > 0 &&
         this.state.discardPool[this.state.discardPool.length - 1] === tile) {
       this.state.discardPool.pop();
+    }
+    // 从出牌者的 discards 中也移除（UI 不再显示被碰走的牌）
+    if (from !== undefined) {
+      const fromPlayer = this.state.players[from];
+      const discIdx = fromPlayer.discards.lastIndexOf(tile);
+      if (discIdx !== -1) fromPlayer.discards.splice(discIdx, 1);
     }
 
     // 添加副露
@@ -659,6 +713,7 @@ export class GameController {
     fromPlayer?: number
   ): void {
     const player = this.state.players[playerIndex];
+    this.log('杠牌', `P${playerIndex} ${gangType} ${tileName(tile)}(${tile}) 来自P${fromPlayer ?? '自己'}`);
 
     switch (gangType) {
       case MeldType.AnGang: {
@@ -679,10 +734,17 @@ export class GameController {
             this.state.discardPool[this.state.discardPool.length - 1] === tile) {
           this.state.discardPool.pop();
         }
+        // 从出牌者的 discards 中也移除
+        const mingFrom = fromPlayer ?? this.state.lastDiscard?.playerIndex;
+        if (mingFrom !== undefined) {
+          const fromP = this.state.players[mingFrom];
+          const discIdx = fromP.discards.lastIndexOf(tile);
+          if (discIdx !== -1) fromP.discards.splice(discIdx, 1);
+        }
         player.melds.push({
           type: MeldType.MingGang,
           tiles: [tile, tile, tile, tile],
-          from: fromPlayer ?? this.state.lastDiscard?.playerIndex,
+          from: mingFrom,
         });
         break;
       }
@@ -767,6 +829,7 @@ export class GameController {
 
   /** 结束本局 */
   private endRound(): void {
+    this.log('结算', `=== 本局结束 === 胡牌数=${this.state.huCount} 牌山剩${this.state.wall.length}`);
     this.state.phase = GamePhase.Settlement;
     this.emit('phase_change', { phase: GamePhase.Settlement });
 
@@ -808,11 +871,15 @@ export class GameController {
     }
     let delay: number;
     if (mode === 'react') {
-      // 碰/杠/胡等快速反应：0.4~1.0秒（真人看到牌后反应）
-      delay = 400 + Math.random() * 600;
+      // 碰/杠/胡等快速反应：0.6~1.6秒
+      delay = 600 + Math.random() * 1000;
     } else {
-      // 出牌思考：1.0~2.5秒（真人需要想想出什么牌）
-      delay = 1000 + Math.random() * 1500;
+      // 出牌思考：1.5~4.0秒（真人需要想想出什么牌，偶尔会更慢）
+      delay = 1500 + Math.random() * 2500;
+      // 10%概率额外慢一些（模拟真人犹豫）
+      if (Math.random() < 0.1) {
+        delay += 1500 + Math.random() * 2000;
+      }
     }
     setTimeout(fn, delay);
   }

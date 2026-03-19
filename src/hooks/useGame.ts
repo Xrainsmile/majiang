@@ -7,7 +7,7 @@ import { GameController, GameEvent } from '../core/GameController';
 import {
   GameState, GamePhase, TileCode, ActionType, MeldType,
   AvailableAction, PlayerState, Suit, DiceResult, WallSegment,
-  tileName,
+  tileName, HuResult, FanType,
 } from '../core/types';
 import { NameEntry, Gender, assignPlayerNames } from '../core/NamePool';
 import {
@@ -37,6 +37,19 @@ export interface PlayerUIInfo {
 export interface ChatBubble {
   playerIndex: number;
   text: string;
+  timestamp: number;
+}
+
+/** 胡牌公告（用于全屏大展示） */
+export interface HuAnnouncement {
+  playerIndex: number;
+  playerName: string;
+  gender: Gender;
+  isSelfDraw: boolean;
+  winTile: TileCode;
+  fans: FanType[];
+  totalFan: number;
+  fromPlayerName?: string;
   timestamp: number;
 }
 
@@ -71,6 +84,12 @@ export interface GameUIState {
   dealerIndex: number;
   /** 聊天气泡 */
   chatBubbles: ChatBubble[];
+  /** 胡牌公告（全屏展示） */
+  huAnnouncement: HuAnnouncement | null;
+  /** 刚摸到的牌（用于高亮动画） */
+  justDrawnTile: TileCode | null;
+  /** 杠牌结算记录（刮风下雨明细） */
+  gangSettlements: { type: string; player: number; from?: number; score: number }[];
 }
 
 // ============================================================
@@ -129,6 +148,9 @@ export function useGame() {
     dealingProgress: 0,
     dealerIndex: 0,
     chatBubbles: [],
+    huAnnouncement: null,
+    justDrawnTile: null,
+    gangSettlements: [],
   });
 
   // 同步控制器状态到 UI
@@ -171,6 +193,12 @@ export function useGame() {
       diceResult: state.diceResult,
       wallSegments: state.wallSegments,
       dealerIndex: state.dealerIndex,
+      gangSettlements: state.gangSettlements.map(gs => ({
+        type: gs.type,
+        player: gs.player,
+        from: gs.from,
+        score: gs.score,
+      })),
     }));
   }, []);
 
@@ -227,11 +255,36 @@ export function useGame() {
         case 'deal_complete':
           addLog('🀄 发牌完成，游戏开始！');
           break;
+        case 'draw': {
+          // 记录刚摸的牌用于高亮和动画
+          if (event.data?.playerIndex === 0 && event.data?.tile !== undefined) {
+            const drawnTile = event.data.tile;
+            setUIState(prev => ({
+              ...prev,
+              justDrawnTile: drawnTile,
+            }));
+            // 2秒后清除高亮（用闭包确保只清除当次的）
+            setTimeout(() => {
+              setUIState(prev => {
+                // justDrawnTile 没变化时才清除
+                if (prev.justDrawnTile === drawnTile) {
+                  return { ...prev, justDrawnTile: null };
+                }
+                return prev;
+              });
+            }, 2000);
+          }
+          break;
+        }
         case 'discard': {
           const pIdx = event.data.playerIndex;
           const pName = playerNamesRef.current[pIdx]?.name ?? `玩家${pIdx}`;
           const tCode = event.data.tile as TileCode | undefined;
           addLog(`${pName} 打出 ${event.data.tileName}`);
+          // 出牌时清除摸牌高亮
+          if (pIdx === 0) {
+            setUIState(prev => ({ ...prev, justDrawnTile: null }));
+          }
           // 报牌语音（最高优先级，始终播放）
           const vc = voiceConfigsRef.current[pIdx];
           if (vc && tCode !== undefined) {
@@ -275,15 +328,40 @@ export function useGame() {
           const pIdx4 = event.data.playerIndex;
           const pName4 = playerNamesRef.current[pIdx4]?.name ?? `玩家${pIdx4}`;
           const isSelf = event.data.isSelfDraw;
+          const huResult = event.data.huResult as HuResult;
           addLog(`🎉 ${pName4} ${isSelf ? '自摸' : '胡牌'}！`);
           const vc4 = voiceConfigsRef.current[pIdx4];
           if (vc4) {
             const actionText = speakAction(isSelf ? 'hu_self' : 'hu', vc4);
             if (actionText) addChatBubble(pIdx4, actionText);
           }
+          // 设置胡牌公告（全屏大展示）
+          const fromIdx = event.data.fromPlayer;
+          const fromName = fromIdx !== undefined ? (playerNamesRef.current[fromIdx]?.name ?? `玩家${fromIdx}`) : undefined;
+          const huTimestamp = Date.now();
+          setUIState(prev => ({
+            ...prev,
+            huAnnouncement: {
+              playerIndex: pIdx4,
+              playerName: pName4,
+              gender: playerNamesRef.current[pIdx4]?.gender ?? 'male',
+              isSelfDraw: isSelf,
+              winTile: event.data.winTile,
+              fans: huResult.fans ?? [],
+              totalFan: huResult.totalFan ?? 1,
+              fromPlayerName: fromName,
+              timestamp: huTimestamp,
+            },
+          }));
+          // 5秒后自动关闭公告
+          setTimeout(() => {
+            setUIState(prev => ({
+              ...prev,
+              huAnnouncement: prev.huAnnouncement?.timestamp === huTimestamp ? null : prev.huAnnouncement,
+            }));
+          }, 5000);
           // 点炮者的反应（延迟后检查是否可以说话）
-          if (!isSelf && event.data.fromPlayer !== undefined) {
-            const fromIdx = event.data.fromPlayer;
+          if (!isSelf && fromIdx !== undefined) {
             const vcFrom = voiceConfigsRef.current[fromIdx];
             if (vcFrom) {
               setTimeout(() => {
@@ -345,9 +423,11 @@ export function useGame() {
     const ctrl = controllerRef.current;
     if (!ctrl) return;
 
-    // 分配随机名字
-    const names = assignPlayerNames();
-    playerNamesRef.current = names;
+    // 连局时沿用上局名字，首局才分配随机名字
+    if (playerNamesRef.current.length === 0) {
+      playerNamesRef.current = assignPlayerNames();
+    }
+    const names = playerNamesRef.current;
 
     // 从 localStorage 读取累计积分
     const saved = loadScores();
@@ -380,10 +460,21 @@ export function useGame() {
     syncState();
   }, [syncState]);
 
+  const dismissHuAnnouncement = useCallback(() => {
+    setUIState(prev => ({ ...prev, huAnnouncement: null }));
+  }, []);
+
+  const confirmDice = useCallback(() => {
+    controllerRef.current?.confirmDice();
+    syncState();
+  }, [syncState]);
+
   return {
     state: uiState,
     startGame,
     discard,
     doAction,
+    dismissHuAnnouncement,
+    confirmDice,
   };
 }

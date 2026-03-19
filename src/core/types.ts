@@ -75,11 +75,10 @@ export function tileName(code: TileCode): string {
   return `${numNames[value]}${suitName(suit)}`;
 }
 
-// ==================== 副露（吃碰杠） ====================
+// ==================== 副露（碰杠） ====================
 
 /** 副露类型 */
 export enum MeldType {
-  Chi = 'chi',       // 吃（四川麻将无吃，保留以备扩展）
   Peng = 'peng',     // 碰
   MingGang = 'ming_gang',   // 明杠（直杠）—— 别人打出，自己手里有三张
   AnGang = 'an_gang',       // 暗杠 —— 自己摸到第四张
