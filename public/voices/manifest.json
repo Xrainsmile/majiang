@@ -1,0 +1,1028 @@
+{
+  "tiles": {
+    "zigong": {
+      "11": {
+        "text": "幺鸡",
+        "male": "tile_zigong_male_11.mp3",
+        "female": "tile_zigong_female_11.mp3"
+      },
+      "12": {
+        "text": "二条",
+        "male": "tile_zigong_male_12.mp3",
+        "female": "tile_zigong_female_12.mp3"
+      },
+      "13": {
+        "text": "三条",
+        "male": "tile_zigong_male_13.mp3",
+        "female": "tile_zigong_female_13.mp3"
+      },
+      "14": {
+        "text": "四条",
+        "male": "tile_zigong_male_14.mp3",
+        "female": "tile_zigong_female_14.mp3"
+      },
+      "15": {
+        "text": "五条",
+        "male": "tile_zigong_male_15.mp3",
+        "female": "tile_zigong_female_15.mp3"
+      },
+      "16": {
+        "text": "六条",
+        "male": "tile_zigong_male_16.mp3",
+        "female": "tile_zigong_female_16.mp3"
+      },
+      "17": {
+        "text": "七条",
+        "male": "tile_zigong_male_17.mp3",
+        "female": "tile_zigong_female_17.mp3"
+      },
+      "18": {
+        "text": "八条",
+        "male": "tile_zigong_male_18.mp3",
+        "female": "tile_zigong_female_18.mp3"
+      },
+      "19": {
+        "text": "九条",
+        "male": "tile_zigong_male_19.mp3",
+        "female": "tile_zigong_female_19.mp3"
+      },
+      "21": {
+        "text": "幺筒",
+        "male": "tile_zigong_male_21.mp3",
+        "female": "tile_zigong_female_21.mp3"
+      },
+      "22": {
+        "text": "二筒",
+        "male": "tile_zigong_male_22.mp3",
+        "female": "tile_zigong_female_22.mp3"
+      },
+      "23": {
+        "text": "三筒",
+        "male": "tile_zigong_male_23.mp3",
+        "female": "tile_zigong_female_23.mp3"
+      },
+      "24": {
+        "text": "四筒",
+        "male": "tile_zigong_male_24.mp3",
+        "female": "tile_zigong_female_24.mp3"
+      },
+      "25": {
+        "text": "五筒",
+        "male": "tile_zigong_male_25.mp3",
+        "female": "tile_zigong_female_25.mp3"
+      },
+      "26": {
+        "text": "六筒",
+        "male": "tile_zigong_male_26.mp3",
+        "female": "tile_zigong_female_26.mp3"
+      },
+      "27": {
+        "text": "七筒",
+        "male": "tile_zigong_male_27.mp3",
+        "female": "tile_zigong_female_27.mp3"
+      },
+      "28": {
+        "text": "八筒",
+        "male": "tile_zigong_male_28.mp3",
+        "female": "tile_zigong_female_28.mp3"
+      },
+      "29": {
+        "text": "九筒",
+        "male": "tile_zigong_male_29.mp3",
+        "female": "tile_zigong_female_29.mp3"
+      }
+    },
+    "longchang": {
+      "11": {
+        "text": "幺鸡儿",
+        "male": "tile_longchang_male_11.mp3",
+        "female": "tile_longchang_female_11.mp3"
+      },
+      "12": {
+        "text": "二条",
+        "male": "tile_longchang_male_12.mp3",
+        "female": "tile_longchang_female_12.mp3"
+      },
+      "13": {
+        "text": "三条",
+        "male": "tile_longchang_male_13.mp3",
+        "female": "tile_longchang_female_13.mp3"
+      },
+      "14": {
+        "text": "四条",
+        "male": "tile_longchang_male_14.mp3",
+        "female": "tile_longchang_female_14.mp3"
+      },
+      "15": {
+        "text": "五条",
+        "male": "tile_longchang_male_15.mp3",
+        "female": "tile_longchang_female_15.mp3"
+      },
+      "16": {
+        "text": "六条",
+        "male": "tile_longchang_male_16.mp3",
+        "female": "tile_longchang_female_16.mp3"
+      },
+      "17": {
+        "text": "七条",
+        "male": "tile_longchang_male_17.mp3",
+        "female": "tile_longchang_female_17.mp3"
+      },
+      "18": {
+        "text": "八条",
+        "male": "tile_longchang_male_18.mp3",
+        "female": "tile_longchang_female_18.mp3"
+      },
+      "19": {
+        "text": "九条",
+        "male": "tile_longchang_male_19.mp3",
+        "female": "tile_longchang_female_19.mp3"
+      },
+      "21": {
+        "text": "幺筒子",
+        "male": "tile_longchang_male_21.mp3",
+        "female": "tile_longchang_female_21.mp3"
+      },
+      "22": {
+        "text": "贰筒子",
+        "male": "tile_longchang_male_22.mp3",
+        "female": "tile_longchang_female_22.mp3"
+      },
+      "23": {
+        "text": "三筒子",
+        "male": "tile_longchang_male_23.mp3",
+        "female": "tile_longchang_female_23.mp3"
+      },
+      "24": {
+        "text": "四筒子",
+        "male": "tile_longchang_male_24.mp3",
+        "female": "tile_longchang_female_24.mp3"
+      },
+      "25": {
+        "text": "五筒子",
+        "male": "tile_longchang_male_25.mp3",
+        "female": "tile_longchang_female_25.mp3"
+      },
+      "26": {
+        "text": "六筒子",
+        "male": "tile_longchang_male_26.mp3",
+        "female": "tile_longchang_female_26.mp3"
+      },
+      "27": {
+        "text": "七筒子",
+        "male": "tile_longchang_male_27.mp3",
+        "female": "tile_longchang_female_27.mp3"
+      },
+      "28": {
+        "text": "八筒子",
+        "male": "tile_longchang_male_28.mp3",
+        "female": "tile_longchang_female_28.mp3"
+      },
+      "29": {
+        "text": "九筒子",
+        "male": "tile_longchang_male_29.mp3",
+        "female": "tile_longchang_female_29.mp3"
+      }
+    }
+  },
+  "chat": {
+    "zigong_male": [
+      {
+        "text": "哎呀，手气不错嘛！",
+        "file": "chat_zigong_male_0.mp3"
+      },
+      {
+        "text": "你龟儿子莫偷看我的牌哦！",
+        "file": "chat_zigong_male_1.mp3"
+      },
+      {
+        "text": "打个锤子嘛，又来了！",
+        "file": "chat_zigong_male_2.mp3"
+      },
+      {
+        "text": "要得要得，再搞一把！",
+        "file": "chat_zigong_male_3.mp3"
+      },
+      {
+        "text": "我今天运气要爆棚了！",
+        "file": "chat_zigong_male_4.mp3"
+      },
+      {
+        "text": "莫慌莫慌，我稳起的！",
+        "file": "chat_zigong_male_5.mp3"
+      },
+      {
+        "text": "啧啧啧，这牌硬是恼火！",
+        "file": "chat_zigong_male_6.mp3"
+      },
+      {
+        "text": "你们慢慢打，我先胡了哈！",
+        "file": "chat_zigong_male_7.mp3"
+      },
+      {
+        "text": "整起整起，雄起！",
+        "file": "chat_zigong_male_8.mp3"
+      },
+      {
+        "text": "安逸，太安逸了！",
+        "file": "chat_zigong_male_9.mp3"
+      },
+      {
+        "text": "龟儿子，我又点炮了！",
+        "file": "chat_zigong_male_10.mp3"
+      },
+      {
+        "text": "哦豁，完球了！",
+        "file": "chat_zigong_male_11.mp3"
+      },
+      {
+        "text": "来嘛来嘛，再来一盘！",
+        "file": "chat_zigong_male_12.mp3"
+      },
+      {
+        "text": "你这个打法硬是六！",
+        "file": "chat_zigong_male_13.mp3"
+      },
+      {
+        "text": "我这手牌简直没法看！",
+        "file": "chat_zigong_male_14.mp3"
+      },
+      {
+        "text": "算了算了，认到挨宰！",
+        "file": "chat_zigong_male_15.mp3"
+      },
+      {
+        "text": "清一色嘛，我看你是做梦！",
+        "file": "chat_zigong_male_16.mp3"
+      },
+      {
+        "text": "这把要翻盘了！",
+        "file": "chat_zigong_male_17.mp3"
+      },
+      {
+        "text": "你信不信我一把就清你？",
+        "file": "chat_zigong_male_18.mp3"
+      },
+      {
+        "text": "打牌不摆龙门阵要不得！",
+        "file": "chat_zigong_male_19.mp3"
+      },
+      {
+        "text": "慢慢来，我等起你！",
+        "file": "chat_zigong_male_20.mp3"
+      },
+      {
+        "text": "哎呀妈，这张牌来得巧！",
+        "file": "chat_zigong_male_21.mp3"
+      },
+      {
+        "text": "你莫乱丢哈，我等起碰！",
+        "file": "chat_zigong_male_22.mp3"
+      },
+      {
+        "text": "日白嘛，哪有这么好的牌！",
+        "file": "chat_zigong_male_23.mp3"
+      },
+      {
+        "text": "这盘棋稳如老狗！",
+        "file": "chat_zigong_male_24.mp3"
+      }
+    ],
+    "zigong_female": [
+      {
+        "text": "哎呀，手气好好哦！",
+        "file": "chat_zigong_female_0.mp3"
+      },
+      {
+        "text": "你不要偷看人家的牌嘛！",
+        "file": "chat_zigong_female_1.mp3"
+      },
+      {
+        "text": "讨厌，又输了！",
+        "file": "chat_zigong_female_2.mp3"
+      },
+      {
+        "text": "来嘛来嘛，再打一盘！",
+        "file": "chat_zigong_female_3.mp3"
+      },
+      {
+        "text": "今天运气超好的说！",
+        "file": "chat_zigong_female_4.mp3"
+      },
+      {
+        "text": "莫急莫急，我在想嘛！",
+        "file": "chat_zigong_female_5.mp3"
+      },
+      {
+        "text": "哎呀，这牌太难打了嘛！",
+        "file": "chat_zigong_female_6.mp3"
+      },
+      {
+        "text": "你们等一哈儿，马上就来！",
+        "file": "chat_zigong_female_7.mp3"
+      },
+      {
+        "text": "巴适巴适，太巴适了！",
+        "file": "chat_zigong_female_8.mp3"
+      },
+      {
+        "text": "好安逸哦，又赢了！",
+        "file": "chat_zigong_female_9.mp3"
+      },
+      {
+        "text": "哦豁，我又点炮了，气死了！",
+        "file": "chat_zigong_female_10.mp3"
+      },
+      {
+        "text": "哎呀妈呀，完了完了！",
+        "file": "chat_zigong_female_11.mp3"
+      },
+      {
+        "text": "再来一把嘛，不服气！",
+        "file": "chat_zigong_female_12.mp3"
+      },
+      {
+        "text": "你这个打法好厉害哦！",
+        "file": "chat_zigong_female_13.mp3"
+      },
+      {
+        "text": "我的牌简直惨不忍睹！",
+        "file": "chat_zigong_female_14.mp3"
+      },
+      {
+        "text": "算了嘛，这把认栽！",
+        "file": "chat_zigong_female_15.mp3"
+      },
+      {
+        "text": "你硬是要做清一色嗦？",
+        "file": "chat_zigong_female_16.mp3"
+      },
+      {
+        "text": "看我翻盘给你们看！",
+        "file": "chat_zigong_female_17.mp3"
+      },
+      {
+        "text": "你信不信我下把胡你？",
+        "file": "chat_zigong_female_18.mp3"
+      },
+      {
+        "text": "打牌就是要开开心心的嘛！",
+        "file": "chat_zigong_female_19.mp3"
+      },
+      {
+        "text": "慢点打嘛，我还没想好！",
+        "file": "chat_zigong_female_20.mp3"
+      },
+      {
+        "text": "哎呀，这张牌太妙了！",
+        "file": "chat_zigong_female_21.mp3"
+      },
+      {
+        "text": "你莫乱打嘛，我要碰的！",
+        "file": "chat_zigong_female_22.mp3"
+      },
+      {
+        "text": "切，哪有那么好的手气嘛！",
+        "file": "chat_zigong_female_23.mp3"
+      },
+      {
+        "text": "稳住稳住，我能赢！",
+        "file": "chat_zigong_female_24.mp3"
+      }
+    ],
+    "longchang_male": [
+      {
+        "text": "嘿，手气硬是可以哦！",
+        "file": "chat_longchang_male_0.mp3"
+      },
+      {
+        "text": "你娃儿莫偷看我牌哈！",
+        "file": "chat_longchang_male_1.mp3"
+      },
+      {
+        "text": "打个铲铲，又来这套！",
+        "file": "chat_longchang_male_2.mp3"
+      },
+      {
+        "text": "要得嘛，再整一把！",
+        "file": "chat_longchang_male_3.mp3"
+      },
+      {
+        "text": "今天我运气好得很！",
+        "file": "chat_longchang_male_4.mp3"
+      },
+      {
+        "text": "莫急莫急，我稳起！",
+        "file": "chat_longchang_male_5.mp3"
+      },
+      {
+        "text": "这牌恼火得很嘛！",
+        "file": "chat_longchang_male_6.mp3"
+      },
+      {
+        "text": "你们慢慢耍，我先胡了哈！",
+        "file": "chat_longchang_male_7.mp3"
+      },
+      {
+        "text": "搞快点搞快点！",
+        "file": "chat_longchang_male_8.mp3"
+      },
+      {
+        "text": "安逸惨了！",
+        "file": "chat_longchang_male_9.mp3"
+      },
+      {
+        "text": "哦豁，又点炮了，背时！",
+        "file": "chat_longchang_male_10.mp3"
+      },
+      {
+        "text": "完犊子了，输惨了！",
+        "file": "chat_longchang_male_11.mp3"
+      },
+      {
+        "text": "来来来，再来一盘！",
+        "file": "chat_longchang_male_12.mp3"
+      },
+      {
+        "text": "你这个水平硬是要得！",
+        "file": "chat_longchang_male_13.mp3"
+      },
+      {
+        "text": "我这手牌烂得很！",
+        "file": "chat_longchang_male_14.mp3"
+      },
+      {
+        "text": "算了算了，愿赌服输！",
+        "file": "chat_longchang_male_15.mp3"
+      },
+      {
+        "text": "你还在做清一色嗦？不怕我杠你？",
+        "file": "chat_longchang_male_16.mp3"
+      },
+      {
+        "text": "看我这把给你翻起来！",
+        "file": "chat_longchang_male_17.mp3"
+      },
+      {
+        "text": "你娃儿信不信我要清你？",
+        "file": "chat_longchang_male_18.mp3"
+      },
+      {
+        "text": "打牌不吹牛没得味道！",
+        "file": "chat_longchang_male_19.mp3"
+      },
+      {
+        "text": "你慢慢想，我不急！",
+        "file": "chat_longchang_male_20.mp3"
+      },
+      {
+        "text": "这张牌来得太是时候了！",
+        "file": "chat_longchang_male_21.mp3"
+      },
+      {
+        "text": "你莫乱甩牌哈，我等起碰！",
+        "file": "chat_longchang_male_22.mp3"
+      },
+      {
+        "text": "吹嘛，你那手牌也好不到哪去！",
+        "file": "chat_longchang_male_23.mp3"
+      },
+      {
+        "text": "这盘赢定了，稳当当的！",
+        "file": "chat_longchang_male_24.mp3"
+      }
+    ],
+    "longchang_female": [
+      {
+        "text": "嘿，手气好好的哦！",
+        "file": "chat_longchang_female_0.mp3"
+      },
+      {
+        "text": "你不要偷看嘛，讨厌！",
+        "file": "chat_longchang_female_1.mp3"
+      },
+      {
+        "text": "哎呀，又输了，烦死了！",
+        "file": "chat_longchang_female_2.mp3"
+      },
+      {
+        "text": "来嘛来嘛，再打一把！",
+        "file": "chat_longchang_female_3.mp3"
+      },
+      {
+        "text": "今天运气好乖哦！",
+        "file": "chat_longchang_female_4.mp3"
+      },
+      {
+        "text": "等哈儿嘛，我在想！",
+        "file": "chat_longchang_female_5.mp3"
+      },
+      {
+        "text": "这牌太难打了啦！",
+        "file": "chat_longchang_female_6.mp3"
+      },
+      {
+        "text": "等我一哈儿，马上来！",
+        "file": "chat_longchang_female_7.mp3"
+      },
+      {
+        "text": "安逸哦，手气好好！",
+        "file": "chat_longchang_female_8.mp3"
+      },
+      {
+        "text": "耶，又赢了，好开心！",
+        "file": "chat_longchang_female_9.mp3"
+      },
+      {
+        "text": "哦豁，又点炮了，好气哦！",
+        "file": "chat_longchang_female_10.mp3"
+      },
+      {
+        "text": "哎呀妈，完球了！",
+        "file": "chat_longchang_female_11.mp3"
+      },
+      {
+        "text": "不服气，再来一盘！",
+        "file": "chat_longchang_female_12.mp3"
+      },
+      {
+        "text": "你打得好凶哦！",
+        "file": "chat_longchang_female_13.mp3"
+      },
+      {
+        "text": "我的牌太差了嘛！",
+        "file": "chat_longchang_female_14.mp3"
+      },
+      {
+        "text": "算了嘛，这把认输！",
+        "file": "chat_longchang_female_15.mp3"
+      },
+      {
+        "text": "你做清一色嗦？好厉害！",
+        "file": "chat_longchang_female_16.mp3"
+      },
+      {
+        "text": "看我翻盘不？",
+        "file": "chat_longchang_female_17.mp3"
+      },
+      {
+        "text": "下把我一定胡你！",
+        "file": "chat_longchang_female_18.mp3"
+      },
+      {
+        "text": "打牌就是图个开心嘛！",
+        "file": "chat_longchang_female_19.mp3"
+      },
+      {
+        "text": "慢点慢点，我还没想好嘛！",
+        "file": "chat_longchang_female_20.mp3"
+      },
+      {
+        "text": "这张牌来得太好了！",
+        "file": "chat_longchang_female_21.mp3"
+      },
+      {
+        "text": "你不要乱丢嘛，我要碰！",
+        "file": "chat_longchang_female_22.mp3"
+      },
+      {
+        "text": "切，你运气好而已嘛！",
+        "file": "chat_longchang_female_23.mp3"
+      },
+      {
+        "text": "稳住了稳住了，我能行！",
+        "file": "chat_longchang_female_24.mp3"
+      }
+    ]
+  },
+  "action": {
+    "zigong_male": {
+      "peng": [
+        {
+          "text": "碰！",
+          "file": "action_zigong_male_peng_0.mp3"
+        },
+        {
+          "text": "碰起！",
+          "file": "action_zigong_male_peng_1.mp3"
+        },
+        {
+          "text": "嘿嘿，碰了！",
+          "file": "action_zigong_male_peng_2.mp3"
+        },
+        {
+          "text": "来，碰！",
+          "file": "action_zigong_male_peng_3.mp3"
+        }
+      ],
+      "gang": [
+        {
+          "text": "杠！",
+          "file": "action_zigong_male_gang_0.mp3"
+        },
+        {
+          "text": "杠起来！",
+          "file": "action_zigong_male_gang_1.mp3"
+        },
+        {
+          "text": "哈哈，杠了！",
+          "file": "action_zigong_male_gang_2.mp3"
+        },
+        {
+          "text": "开杠开杠！",
+          "file": "action_zigong_male_gang_3.mp3"
+        }
+      ],
+      "hu": [
+        {
+          "text": "胡了！",
+          "file": "action_zigong_male_hu_0.mp3"
+        },
+        {
+          "text": "哈哈，胡了！",
+          "file": "action_zigong_male_hu_1.mp3"
+        },
+        {
+          "text": "赢了赢了！",
+          "file": "action_zigong_male_hu_2.mp3"
+        },
+        {
+          "text": "自摸！巴适！",
+          "file": "action_zigong_male_hu_3.mp3"
+        },
+        {
+          "text": "终于胡了！",
+          "file": "action_zigong_male_hu_4.mp3"
+        }
+      ],
+      "hu_self": [
+        {
+          "text": "自摸！",
+          "file": "action_zigong_male_hu_self_0.mp3"
+        },
+        {
+          "text": "自摸了，安逸！",
+          "file": "action_zigong_male_hu_self_1.mp3"
+        },
+        {
+          "text": "哈哈哈，自摸！",
+          "file": "action_zigong_male_hu_self_2.mp3"
+        },
+        {
+          "text": "太爽了，自摸！",
+          "file": "action_zigong_male_hu_self_3.mp3"
+        }
+      ],
+      "dianpao": [
+        {
+          "text": "又点炮了！",
+          "file": "action_zigong_male_dianpao_0.mp3"
+        },
+        {
+          "text": "背时，点炮了！",
+          "file": "action_zigong_male_dianpao_1.mp3"
+        },
+        {
+          "text": "哦豁，喂了！",
+          "file": "action_zigong_male_dianpao_2.mp3"
+        },
+        {
+          "text": "算了，认到！",
+          "file": "action_zigong_male_dianpao_3.mp3"
+        }
+      ],
+      "liuju": [
+        {
+          "text": "流局了嗦？",
+          "file": "action_zigong_male_liuju_0.mp3"
+        },
+        {
+          "text": "没胡到，恼火！",
+          "file": "action_zigong_male_liuju_1.mp3"
+        },
+        {
+          "text": "又流了，切！",
+          "file": "action_zigong_male_liuju_2.mp3"
+        }
+      ]
+    },
+    "zigong_female": {
+      "peng": [
+        {
+          "text": "碰！",
+          "file": "action_zigong_female_peng_0.mp3"
+        },
+        {
+          "text": "碰了哦！",
+          "file": "action_zigong_female_peng_1.mp3"
+        },
+        {
+          "text": "嘻嘻，碰！",
+          "file": "action_zigong_female_peng_2.mp3"
+        },
+        {
+          "text": "来，碰一个！",
+          "file": "action_zigong_female_peng_3.mp3"
+        }
+      ],
+      "gang": [
+        {
+          "text": "杠！",
+          "file": "action_zigong_female_gang_0.mp3"
+        },
+        {
+          "text": "杠了哦！",
+          "file": "action_zigong_female_gang_1.mp3"
+        },
+        {
+          "text": "好开心，杠了！",
+          "file": "action_zigong_female_gang_2.mp3"
+        },
+        {
+          "text": "杠起杠起！",
+          "file": "action_zigong_female_gang_3.mp3"
+        }
+      ],
+      "hu": [
+        {
+          "text": "胡了！",
+          "file": "action_zigong_female_hu_0.mp3"
+        },
+        {
+          "text": "耶，胡了！",
+          "file": "action_zigong_female_hu_1.mp3"
+        },
+        {
+          "text": "赢了好开心！",
+          "file": "action_zigong_female_hu_2.mp3"
+        },
+        {
+          "text": "终于胡了！",
+          "file": "action_zigong_female_hu_3.mp3"
+        }
+      ],
+      "hu_self": [
+        {
+          "text": "自摸！",
+          "file": "action_zigong_female_hu_self_0.mp3"
+        },
+        {
+          "text": "嘻嘻，自摸了！",
+          "file": "action_zigong_female_hu_self_1.mp3"
+        },
+        {
+          "text": "耶耶耶，自摸！",
+          "file": "action_zigong_female_hu_self_2.mp3"
+        },
+        {
+          "text": "好棒，自摸！",
+          "file": "action_zigong_female_hu_self_3.mp3"
+        }
+      ],
+      "dianpao": [
+        {
+          "text": "哎呀，点炮了！",
+          "file": "action_zigong_female_dianpao_0.mp3"
+        },
+        {
+          "text": "气死了，又点炮！",
+          "file": "action_zigong_female_dianpao_1.mp3"
+        },
+        {
+          "text": "讨厌，喂了！",
+          "file": "action_zigong_female_dianpao_2.mp3"
+        },
+        {
+          "text": "算了嘛！",
+          "file": "action_zigong_female_dianpao_3.mp3"
+        }
+      ],
+      "liuju": [
+        {
+          "text": "流局了？好可惜！",
+          "file": "action_zigong_female_liuju_0.mp3"
+        },
+        {
+          "text": "没胡到，好气哦！",
+          "file": "action_zigong_female_liuju_1.mp3"
+        },
+        {
+          "text": "又流了，烦死了！",
+          "file": "action_zigong_female_liuju_2.mp3"
+        }
+      ]
+    },
+    "longchang_male": {
+      "peng": [
+        {
+          "text": "碰！",
+          "file": "action_longchang_male_peng_0.mp3"
+        },
+        {
+          "text": "碰起来！",
+          "file": "action_longchang_male_peng_1.mp3"
+        },
+        {
+          "text": "嘿，碰了！",
+          "file": "action_longchang_male_peng_2.mp3"
+        },
+        {
+          "text": "来来，碰！",
+          "file": "action_longchang_male_peng_3.mp3"
+        }
+      ],
+      "gang": [
+        {
+          "text": "杠！",
+          "file": "action_longchang_male_gang_0.mp3"
+        },
+        {
+          "text": "杠起！",
+          "file": "action_longchang_male_gang_1.mp3"
+        },
+        {
+          "text": "开杠了哈！",
+          "file": "action_longchang_male_gang_2.mp3"
+        },
+        {
+          "text": "杠杠杠！",
+          "file": "action_longchang_male_gang_3.mp3"
+        }
+      ],
+      "hu": [
+        {
+          "text": "胡了！",
+          "file": "action_longchang_male_hu_0.mp3"
+        },
+        {
+          "text": "哈哈，胡了！",
+          "file": "action_longchang_male_hu_1.mp3"
+        },
+        {
+          "text": "赢了嘛！",
+          "file": "action_longchang_male_hu_2.mp3"
+        },
+        {
+          "text": "这把稳！",
+          "file": "action_longchang_male_hu_3.mp3"
+        }
+      ],
+      "hu_self": [
+        {
+          "text": "自摸！",
+          "file": "action_longchang_male_hu_self_0.mp3"
+        },
+        {
+          "text": "自摸了，安逸得很！",
+          "file": "action_longchang_male_hu_self_1.mp3"
+        },
+        {
+          "text": "哈哈，自摸！",
+          "file": "action_longchang_male_hu_self_2.mp3"
+        },
+        {
+          "text": "爽，自摸！",
+          "file": "action_longchang_male_hu_self_3.mp3"
+        }
+      ],
+      "dianpao": [
+        {
+          "text": "点炮了，背时！",
+          "file": "action_longchang_male_dianpao_0.mp3"
+        },
+        {
+          "text": "又喂了，切！",
+          "file": "action_longchang_male_dianpao_1.mp3"
+        },
+        {
+          "text": "哦豁，栽了！",
+          "file": "action_longchang_male_dianpao_2.mp3"
+        },
+        {
+          "text": "认到算了！",
+          "file": "action_longchang_male_dianpao_3.mp3"
+        }
+      ],
+      "liuju": [
+        {
+          "text": "流局了嗦？",
+          "file": "action_longchang_male_liuju_0.mp3"
+        },
+        {
+          "text": "恼火，没胡到！",
+          "file": "action_longchang_male_liuju_1.mp3"
+        },
+        {
+          "text": "又流了，下把再来！",
+          "file": "action_longchang_male_liuju_2.mp3"
+        }
+      ]
+    },
+    "longchang_female": {
+      "peng": [
+        {
+          "text": "碰！",
+          "file": "action_longchang_female_peng_0.mp3"
+        },
+        {
+          "text": "碰了哟！",
+          "file": "action_longchang_female_peng_1.mp3"
+        },
+        {
+          "text": "嘻嘻碰！",
+          "file": "action_longchang_female_peng_2.mp3"
+        },
+        {
+          "text": "碰一个！",
+          "file": "action_longchang_female_peng_3.mp3"
+        }
+      ],
+      "gang": [
+        {
+          "text": "杠！",
+          "file": "action_longchang_female_gang_0.mp3"
+        },
+        {
+          "text": "杠了哟！",
+          "file": "action_longchang_female_gang_1.mp3"
+        },
+        {
+          "text": "耶，杠了！",
+          "file": "action_longchang_female_gang_2.mp3"
+        },
+        {
+          "text": "杠起来嘛！",
+          "file": "action_longchang_female_gang_3.mp3"
+        }
+      ],
+      "hu": [
+        {
+          "text": "胡了！",
+          "file": "action_longchang_female_hu_0.mp3"
+        },
+        {
+          "text": "耶耶，胡了！",
+          "file": "action_longchang_female_hu_1.mp3"
+        },
+        {
+          "text": "赢了好高兴！",
+          "file": "action_longchang_female_hu_2.mp3"
+        },
+        {
+          "text": "终于胡了嘛！",
+          "file": "action_longchang_female_hu_3.mp3"
+        }
+      ],
+      "hu_self": [
+        {
+          "text": "自摸！",
+          "file": "action_longchang_female_hu_self_0.mp3"
+        },
+        {
+          "text": "嘻嘻自摸了！",
+          "file": "action_longchang_female_hu_self_1.mp3"
+        },
+        {
+          "text": "自摸好开心！",
+          "file": "action_longchang_female_hu_self_2.mp3"
+        },
+        {
+          "text": "太棒了自摸！",
+          "file": "action_longchang_female_hu_self_3.mp3"
+        }
+      ],
+      "dianpao": [
+        {
+          "text": "哎呀点炮了！",
+          "file": "action_longchang_female_dianpao_0.mp3"
+        },
+        {
+          "text": "好气呀又点炮！",
+          "file": "action_longchang_female_dianpao_1.mp3"
+        },
+        {
+          "text": "讨厌喂了！",
+          "file": "action_longchang_female_dianpao_2.mp3"
+        },
+        {
+          "text": "算了算了嘛！",
+          "file": "action_longchang_female_dianpao_3.mp3"
+        }
+      ],
+      "liuju": [
+        {
+          "text": "流了嗦？可惜！",
+          "file": "action_longchang_female_liuju_0.mp3"
+        },
+        {
+          "text": "没胡到好气哦！",
+          "file": "action_longchang_female_liuju_1.mp3"
+        },
+        {
+          "text": "又流了烦人！",
+          "file": "action_longchang_female_liuju_2.mp3"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,886 @@
+/**
+ * ============================================================
+ *  四川麻将（血战到底）—— 游戏主控制器
+ *  串联完整游戏流程：发牌 → 定缺 → 摸牌出牌循环 → 结算
+ *  提供事件驱动的接口，供 React UI 层调用
+ * ============================================================
+ */
+
+import {
+  Suit, TileCode, Meld, MeldType, PlayerState, PlayerRole,
+  GameState, GamePhase, ActionType, PlayerAction, AvailableAction,
+  HuResult, HuType, FanType, RoundSettlement, GangSettlement,
+  DiceResult, WallSegment,
+  PLAYER_COUNT, FAN_SCORES,
+  codeToSuit, handToCountMap, tileName,
+} from './types';
+
+import {
+  dealCards, calculateShanten, checkHu, checkTing,
+  getAvailableActions, settleGang, settleLiuJu,
+  sortHand, allPlayersChoseQue, getNextActivePlayer,
+  shouldGameEnd, updateRemainingTiles,
+  rollDice, createFullDeck, shuffleDeck, buildWallSegments,
+} from './GameEngine';
+
+import { AIEngine } from './AIEngine';
+
+// ============================================================
+//  事件系统：控制器通过事件通知 UI 层
+// ============================================================
+
+/** 游戏事件类型 */
+export type GameEventType =
+  | 'phase_change'      // 游戏阶段变化
+  | 'deal_complete'     // 发牌完成
+  | 'dice_roll'         // 掷骰子结果
+  | 'wall_built'        // 牌山码好
+  | 'dealing_progress'  // 发牌进度（动画用）
+  | 'ding_que'          // 某玩家完成定缺
+  | 'all_ding_que'      // 所有玩家定缺完毕
+  | 'draw'              // 摸牌
+  | 'discard'           // 出牌
+  | 'peng'              // 碰
+  | 'gang'              // 杠
+  | 'hu'                // 胡牌
+  | 'gang_settle'       // 杠牌结算
+  | 'wait_action'       // 等待玩家操作（真人的碰/杠/胡/过）
+  | 'player_out'        // 玩家胡牌退出
+  | 'liu_ju'            // 流局
+  | 'round_end'         // 一局结束
+  | 'ai_thinking'       // AI 正在思考
+  | 'ting_update';      // 听牌状态更新
+
+/** 游戏事件 */
+export interface GameEvent {
+  type: GameEventType;
+  data?: any;
+}
+
+/** 事件监听器 */
+type EventListener = (event: GameEvent) => void;
+
+// ============================================================
+//  游戏主控制器
+// ============================================================
+
+export class GameController {
+  /** 当前游戏状态 */
+  private state: GameState;
+
+  /** AI 引擎（共用一个实例） */
+  private aiEngine: AIEngine;
+
+  /** 事件监听器列表 */
+  private listeners: EventListener[] = [];
+
+  /** AI 操作延迟（毫秒，模拟思考时间，增强体验） */
+  private aiDelay: number;
+
+  /** 真人玩家待决策的操作列表 */
+  private pendingActions: AvailableAction[] = [];
+
+  /** 是否正在等待真人玩家操作 */
+  private waitingForHuman: boolean = false;
+
+  /** 当前局的结算结果 */
+  private roundSettlement: RoundSettlement | null = null;
+
+  constructor(aiDelay: number = 800) {
+    this.aiDelay = aiDelay;
+    this.aiEngine = new AIEngine();
+    // 初始化空状态
+    this.state = this.createEmptyState();
+  }
+
+  // ==================== 公开接口 ====================
+
+  /** 获取当前游戏状态（只读副本） */
+  getState(): Readonly<GameState> {
+    return this.state;
+  }
+
+  /** 获取真人玩家待选操作 */
+  getPendingActions(): AvailableAction[] {
+    return [...this.pendingActions];
+  }
+
+  /** 获取结算结果 */
+  getSettlement(): RoundSettlement | null {
+    return this.roundSettlement;
+  }
+
+  /** 注册事件监听 */
+  on(listener: EventListener): () => void {
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = this.listeners.filter(l => l !== listener);
+    };
+  }
+
+  /** 发射事件 */
+  private emit(type: GameEventType, data?: any): void {
+    const event: GameEvent = { type, data };
+    for (const listener of this.listeners) {
+      listener(event);
+    }
+  }
+
+  // ==================== 游戏流程控制 ====================
+
+  /**
+   * 开始新的一局
+   * @param dealerIndex 庄家索引（默认0）
+   */
+  startNewRound(dealerIndex: number = 0): void {
+    // 阶段1：掷骰子
+    this.state = this.createEmptyState();
+    this.state.dealerIndex = dealerIndex;
+    this.state.phase = GamePhase.Rolling;
+    this.roundSettlement = null;
+    this.waitingForHuman = false;
+    this.pendingActions = [];
+
+    // 掷骰子
+    const diceResult = rollDice(dealerIndex);
+    this.state.diceResult = diceResult;
+
+    this.emit('phase_change', { phase: GamePhase.Rolling });
+    this.emit('dice_roll', { diceResult });
+
+    // 构建牌山（动画用）
+    const deck = shuffleDeck(createFullDeck());
+    const wallSegments = buildWallSegments(deck);
+    this.state.wallSegments = wallSegments;
+
+    this.emit('wall_built', { wallSegments });
+
+    // 延迟后开始发牌（让骰子动画先播放）
+    if (this.aiDelay > 0) {
+      setTimeout(() => {
+        this.executeDeal(dealerIndex, diceResult);
+      }, 2800); // 骰子动画2.8秒
+    } else {
+      // 测试模式：立即执行
+      this.executeDeal(dealerIndex, diceResult);
+    }
+  }
+
+  /**
+   * 执行发牌流程（带动画事件）
+   */
+  private executeDeal(dealerIndex: number, diceResult: DiceResult): void {
+    this.state.phase = GamePhase.Dealing;
+    this.emit('phase_change', { phase: GamePhase.Dealing });
+
+    // 用 dealCards 实际发牌
+    this.state = dealCards(dealerIndex, diceResult);
+    this.state.phase = GamePhase.Dealing; // 保持在发牌阶段
+
+    // 发射发牌进度事件（用于UI逐步展示抓牌动画）
+    const totalSteps = 3 * PLAYER_COUNT + PLAYER_COUNT + 1;
+
+    if (this.aiDelay > 0) {
+      let step = 0;
+      const stepDelay = 200;
+
+      const emitStep = () => {
+        step++;
+        this.emit('dealing_progress', {
+          step,
+          totalSteps,
+          progress: step / totalSteps,
+        });
+
+        if (step < totalSteps) {
+          setTimeout(emitStep, stepDelay);
+        } else {
+          this.finishDeal(dealerIndex);
+        }
+      };
+
+      setTimeout(emitStep, 300);
+    } else {
+      // 测试模式：立即完成发牌
+      this.finishDeal(dealerIndex);
+    }
+  }
+
+  /**
+   * 发牌完成，进入Playing阶段
+   */
+  private finishDeal(dealerIndex: number): void {
+    this.emit('deal_complete', {
+      dealerIndex,
+      players: this.state.players.map(p => ({
+        index: p.index,
+        handSize: p.hand.length,
+        role: p.role,
+      })),
+    });
+
+    // 无需定缺
+    for (const player of this.state.players) {
+      player.queMen = null;
+    }
+
+    this.state.phase = GamePhase.Playing;
+    this.emit('phase_change', { phase: GamePhase.Playing });
+
+    // 庄家先出牌
+    this.startTurn(this.state.dealerIndex);
+  }
+
+  /**
+   * 真人玩家选择定缺（已废弃——两花色无需定缺）
+   */
+  humanDingQue(_suit: Suit): void {
+    // no-op: 两花色模式不再需要定缺
+  }
+
+  /**
+   * 真人玩家出牌
+   */
+  humanDiscard(tile: TileCode): void {
+    if (this.state.currentPlayerIndex !== 0) return;
+    if (this.state.phase !== GamePhase.Playing) return;
+
+    const human = this.state.players[0];
+    const tileIdx = human.hand.indexOf(tile);
+    if (tileIdx === -1) return;
+
+    this.executeDiscard(0, tile);
+  }
+
+  /**
+   * 真人玩家选择操作（碰/杠/胡/过）
+   */
+  humanAction(action: ActionType, tile?: TileCode, gangType?: MeldType): void {
+    if (!this.waitingForHuman) return;
+
+    this.waitingForHuman = false;
+    this.pendingActions = [];
+
+    switch (action) {
+      case ActionType.Hu:
+        this.executeHu(0, tile!);
+        break;
+      case ActionType.Peng:
+        this.executePeng(0, tile!);
+        break;
+      case ActionType.Gang:
+        this.executeGang(0, tile!, gangType!);
+        break;
+      case ActionType.Pass:
+        this.afterDiscardCheck();
+        break;
+    }
+  }
+
+  // ==================== 内部流程：定缺 ====================
+
+  /** AI 自动定缺 */
+  private processAIDingQue(): void {
+    for (const player of this.state.players) {
+      if (player.role === PlayerRole.AI && player.queMen === null) {
+        const suit = this.aiEngine.chooseQueMen(player.hand);
+        player.queMen = suit;
+        this.emit('ding_que', { playerIndex: player.index, suit });
+      }
+    }
+
+    // 如果真人也已定缺（比如 AI 模式），直接进入下一阶段
+    if (allPlayersChoseQue(this.state.players)) {
+      this.onAllDingQue();
+    }
+  }
+
+  /** 所有人定缺完毕，进入出牌阶段 */
+  private onAllDingQue(): void {
+    this.state.phase = GamePhase.Playing;
+    this.emit('all_ding_que', {
+      queMenList: this.state.players.map(p => ({ index: p.index, queMen: p.queMen })),
+    });
+    this.emit('phase_change', { phase: GamePhase.Playing });
+
+    // 庄家先出牌（庄家14张，需要出一张）
+    this.startTurn(this.state.dealerIndex);
+  }
+
+  // ==================== 内部流程：出牌主循环 ====================
+
+  /**
+   * 开始一个玩家的回合
+   */
+  private startTurn(playerIndex: number): void {
+    if (shouldGameEnd(this.state)) {
+      this.endRound();
+      return;
+    }
+
+    const player = this.state.players[playerIndex];
+    if (player.isHu) {
+      // 跳过已胡玩家
+      const next = getNextActivePlayer(playerIndex, this.state.players);
+      this.startTurn(next);
+      return;
+    }
+
+    this.state.currentPlayerIndex = playerIndex;
+    this.state.turnCount++;
+
+    // 庄家第一回合已有14张，不用摸牌
+    const isFirstDealerTurn = this.state.turnCount === 1 && playerIndex === this.state.dealerIndex;
+
+    if (!isFirstDealerTurn) {
+      // 摸牌
+      if (this.state.wall.length === 0) {
+        this.endRound();
+        return;
+      }
+
+      const drawnTile = this.state.wall.pop()!;
+      player.hand.push(drawnTile);
+      updateRemainingTiles(this.state.remainingTiles, drawnTile, -1);
+
+      this.emit('draw', { playerIndex, tile: drawnTile });
+
+      // 检查自摸操作（暗杠、补杠、自摸胡）
+      const selfActions = getAvailableActions(player, drawnTile, true, this.state);
+
+      if (selfActions.length > 0) {
+        if (player.role === PlayerRole.Human) {
+          // 真人玩家：等待操作
+          this.pendingActions = [...selfActions, { type: ActionType.Pass }];
+          this.waitingForHuman = true;
+          this.emit('wait_action', {
+            playerIndex,
+            actions: this.pendingActions,
+            tile: drawnTile,
+            isSelfDraw: true,
+          });
+          return;
+        } else {
+          // AI 自动决策（带延迟，模拟思考）
+          const decision = this.aiEngine.decideAction(player, selfActions, this.state);
+          if (decision.action === ActionType.Hu) {
+            this.scheduleAI(() => {
+              this.executeHu(playerIndex, drawnTile);
+            }, 'react');
+            return;
+          }
+          if (decision.action === ActionType.Gang) {
+            this.scheduleAI(() => {
+              this.executeGang(playerIndex, decision.tile!, decision.gangType!);
+            }, 'react');
+            return;
+          }
+          // 否则继续出牌
+        }
+      }
+    }
+
+    // 出牌
+    if (player.role === PlayerRole.Human) {
+      // 更新听牌信息给 UI
+      this.updateTingInfo(player);
+      // 等真人出牌（不做任何事，等 humanDiscard 被调用）
+    } else {
+      // AI 出牌（带思考延迟，模拟真人看牌出牌的节奏）
+      this.emit('ai_thinking', { playerIndex });
+      this.scheduleAI(() => {
+        const decision = this.aiEngine.getBestDiscard(player, this.state);
+        this.executeDiscard(playerIndex, decision.tile!);
+      }, 'think');
+    }
+  }
+
+  /** 更新玩家听牌信息 */
+  private updateTingInfo(player: PlayerState): void {
+    // 对每张可出的牌，检查出掉后是否听牌
+    const tingMap: { discard: TileCode; ting: any }[] = [];
+
+    for (const tile of new Set(player.hand)) {
+      const newHand = player.hand.filter((_, i) => i !== player.hand.indexOf(tile));
+      const info = checkTing(newHand, player.melds, player.queMen, this.state.remainingTiles);
+      if (info.isTing) {
+        tingMap.push({ discard: tile, ting: info });
+      }
+    }
+
+    this.emit('ting_update', { playerIndex: player.index, tingMap });
+  }
+
+  // ==================== 执行操作 ====================
+
+  /** 执行出牌 */
+  private executeDiscard(playerIndex: number, tile: TileCode): void {
+    const player = this.state.players[playerIndex];
+
+    // 从手牌移除
+    const idx = player.hand.indexOf(tile);
+    if (idx === -1) return;
+    player.hand.splice(idx, 1);
+    player.hand = sortHand(player.hand);
+
+    // 加入出牌记录和牌池
+    player.discards.push(tile);
+    this.state.discardPool.push(tile);
+    this.state.lastDiscard = { tile, playerIndex };
+
+    this.emit('discard', { playerIndex, tile, tileName: tileName(tile) });
+
+    // 检查其他玩家是否可以碰/杠/胡
+    this.checkOtherPlayersActions(playerIndex, tile);
+  }
+
+  /** 检查其他玩家对打出的牌的操作 */
+  private checkOtherPlayersActions(fromPlayer: number, tile: TileCode): void {
+    // 按优先级收集：胡 > 杠 > 碰
+    // 多人胡牌时，按座位顺序（离打出者最近的优先）
+    const candidates: {
+      playerIndex: number;
+      actions: AvailableAction[];
+    }[] = [];
+
+    for (let offset = 1; offset < PLAYER_COUNT; offset++) {
+      const idx = (fromPlayer + offset) % PLAYER_COUNT;
+      const player = this.state.players[idx];
+      if (player.isHu) continue;
+
+      const actions = getAvailableActions(player, tile, false, this.state);
+      if (actions.length > 0) {
+        candidates.push({ playerIndex: idx, actions });
+      }
+    }
+
+    if (candidates.length === 0) {
+      this.afterDiscardCheck();
+      return;
+    }
+
+    // 优先处理胡牌
+    const huCandidates = candidates.filter(c => c.actions.some(a => a.type === ActionType.Hu));
+    if (huCandidates.length > 0) {
+      // 处理第一个可以胡的玩家（按座次优先）
+      const first = huCandidates[0];
+      if (this.state.players[first.playerIndex].role === PlayerRole.Human) {
+        this.pendingActions = [...first.actions, { type: ActionType.Pass }];
+        this.waitingForHuman = true;
+        this.emit('wait_action', {
+          playerIndex: first.playerIndex,
+          actions: this.pendingActions,
+          tile,
+          isSelfDraw: false,
+        });
+        return;
+      } else {
+        const decision = this.aiEngine.decideAction(
+          this.state.players[first.playerIndex], first.actions, this.state
+        );
+        if (decision.action === ActionType.Hu) {
+          this.scheduleAI(() => {
+            this.executeHu(first.playerIndex, tile, fromPlayer);
+          }, 'react');
+          return;
+        }
+        // AI 放弃胡牌，继续检查碰/杠（fall through）
+      }
+    }
+
+    // 其次处理杠/碰（只有一个人可以杠/碰）
+    const gangPengCandidates = candidates.filter(
+      c => c.actions.some(a => a.type === ActionType.Gang || a.type === ActionType.Peng)
+    );
+
+    if (gangPengCandidates.length > 0) {
+      const first = gangPengCandidates[0];
+      if (this.state.players[first.playerIndex].role === PlayerRole.Human) {
+        this.pendingActions = [...first.actions, { type: ActionType.Pass }];
+        this.waitingForHuman = true;
+        this.emit('wait_action', {
+          playerIndex: first.playerIndex,
+          actions: this.pendingActions,
+          tile,
+          isSelfDraw: false,
+        });
+        return;
+      } else {
+        const decision = this.aiEngine.decideAction(
+          this.state.players[first.playerIndex], first.actions, this.state
+        );
+        if (decision.action === ActionType.Gang) {
+          this.scheduleAI(() => {
+            this.executeGang(first.playerIndex, tile, decision.gangType!, fromPlayer);
+          }, 'react');
+          return;
+        }
+        if (decision.action === ActionType.Peng) {
+          this.scheduleAI(() => {
+            this.executePeng(first.playerIndex, tile, fromPlayer);
+          }, 'react');
+          return;
+        }
+        // AI 放弃碰杠，继续（fall through 到 afterDiscardCheck）
+      }
+    }
+
+    // 无人操作，下一家
+    this.afterDiscardCheck();
+  }
+
+  /** 出牌检查后的处理（无人碰杠胡） */
+  private afterDiscardCheck(): void {
+    const last = this.state.lastDiscard;
+    if (!last) return;
+
+    const next = getNextActivePlayer(last.playerIndex, this.state.players);
+    this.startTurn(next);
+  }
+
+  /** 执行胡牌 */
+  private executeHu(playerIndex: number, winTile: TileCode, fromPlayer?: number): void {
+    const player = this.state.players[playerIndex];
+    const isSelfDraw = fromPlayer === undefined;
+
+    // 对于自摸，winTile 已在手牌末尾；需要去掉它再传入 checkHu（checkHu 会自己加回来）
+    // 对于点炮，winTile 不在手牌中
+    const handForCheck = isSelfDraw
+      ? player.hand.filter((_, i) => i !== player.hand.lastIndexOf(winTile))
+      : [...player.hand];
+
+    const huResult = checkHu(
+      handForCheck,
+      player.melds,
+      winTile,
+      player.queMen,
+      isSelfDraw
+    );
+
+    if (!huResult.canHu) return;
+
+    // 标记胡牌
+    this.state.huCount++;
+    player.isHu = true;
+    player.huOrder = this.state.huCount;
+
+    // 计分
+    const baseScore = huResult.totalFan || 1;
+    if (isSelfDraw) {
+      // 自摸：其余未胡玩家每人付 baseScore
+      for (const other of this.state.players) {
+        if (other.index === playerIndex || other.isHu) continue;
+        other.score -= baseScore;
+        player.score += baseScore;
+      }
+    } else if (fromPlayer !== undefined) {
+      // 点炮：点炮者付 baseScore × 3（一人付）
+      // 四川麻将点炮规则：只有点炮者赔
+      this.state.players[fromPlayer].score -= baseScore;
+      player.score += baseScore;
+    }
+
+    this.emit('hu', {
+      playerIndex,
+      huResult,
+      fromPlayer,
+      isSelfDraw,
+      winTile,
+      tileName: tileName(winTile),
+    });
+
+    this.emit('player_out', { playerIndex, huOrder: player.huOrder });
+
+    // 血战到底：检查是否结束
+    if (shouldGameEnd(this.state)) {
+      this.endRound();
+    } else {
+      // 继续游戏
+      if (isSelfDraw) {
+        // 自摸后下一个玩家
+        const next = getNextActivePlayer(playerIndex, this.state.players);
+        this.startTurn(next);
+      } else {
+        // 点炮后，被点炮者的下家继续
+        const next = getNextActivePlayer(playerIndex, this.state.players);
+        this.startTurn(next);
+      }
+    }
+  }
+
+  /** 执行碰牌 */
+  private executePeng(playerIndex: number, tile: TileCode, fromPlayer?: number): void {
+    const player = this.state.players[playerIndex];
+    const from = fromPlayer ?? this.state.lastDiscard?.playerIndex;
+
+    // 从手牌中移除2张
+    let removed = 0;
+    player.hand = player.hand.filter(t => {
+      if (t === tile && removed < 2) { removed++; return false; }
+      return true;
+    });
+
+    // 从牌池中移除最后一张（被碰走）
+    if (this.state.discardPool.length > 0 &&
+        this.state.discardPool[this.state.discardPool.length - 1] === tile) {
+      this.state.discardPool.pop();
+    }
+
+    // 添加副露
+    player.melds.push({
+      type: MeldType.Peng,
+      tiles: [tile, tile, tile],
+      from,
+    });
+
+    player.hand = sortHand(player.hand);
+
+    this.emit('peng', { playerIndex, tile, from });
+
+    // 碰后需要出牌
+    this.state.currentPlayerIndex = playerIndex;
+
+    if (player.role === PlayerRole.Human) {
+      this.updateTingInfo(player);
+      // 等真人出牌
+    } else {
+      this.scheduleAI(() => {
+        const decision = this.aiEngine.getBestDiscard(player, this.state);
+        this.executeDiscard(playerIndex, decision.tile!);
+      }, 'think');
+    }
+  }
+
+  /** 执行杠牌 */
+  private executeGang(
+    playerIndex: number,
+    tile: TileCode,
+    gangType: MeldType,
+    fromPlayer?: number
+  ): void {
+    const player = this.state.players[playerIndex];
+
+    switch (gangType) {
+      case MeldType.AnGang: {
+        // 暗杠：从手牌移除4张
+        player.hand = player.hand.filter(t => t !== tile);
+        player.melds.push({ type: MeldType.AnGang, tiles: [tile, tile, tile, tile] });
+        break;
+      }
+      case MeldType.MingGang: {
+        // 明杠：从手牌移除3张
+        let removed = 0;
+        player.hand = player.hand.filter(t => {
+          if (t === tile && removed < 3) { removed++; return false; }
+          return true;
+        });
+        // 从牌池移除
+        if (this.state.discardPool.length > 0 &&
+            this.state.discardPool[this.state.discardPool.length - 1] === tile) {
+          this.state.discardPool.pop();
+        }
+        player.melds.push({
+          type: MeldType.MingGang,
+          tiles: [tile, tile, tile, tile],
+          from: fromPlayer ?? this.state.lastDiscard?.playerIndex,
+        });
+        break;
+      }
+      case MeldType.BuGang: {
+        // 补杠：从手牌移除1张，碰变杠
+        const pengMeld = player.melds.find(m => m.type === MeldType.Peng && m.tiles[0] === tile);
+        if (pengMeld) {
+          const idx = player.hand.indexOf(tile);
+          if (idx !== -1) player.hand.splice(idx, 1);
+          pengMeld.type = MeldType.BuGang;
+          pengMeld.tiles.push(tile);
+        }
+        break;
+      }
+    }
+
+    player.hand = sortHand(player.hand);
+
+    // 杠牌结算
+    const settlement = settleGang(gangType, playerIndex, fromPlayer, this.state.players);
+    this.state.gangSettlements.push(settlement);
+
+    this.emit('gang', { playerIndex, tile, gangType });
+    this.emit('gang_settle', { settlement });
+
+    // 杠后从牌山末尾摸一张牌
+    if (this.state.wall.length > 0) {
+      const drawnTile = this.state.wall.pop()!;
+      player.hand.push(drawnTile);
+      updateRemainingTiles(this.state.remainingTiles, drawnTile, -1);
+      player.hand = sortHand(player.hand);
+
+      this.emit('draw', { playerIndex, tile: drawnTile, isGangDraw: true });
+
+      // 检查杠后自摸
+      const selfActions = getAvailableActions(player, drawnTile, true, this.state);
+      if (selfActions.length > 0) {
+        if (player.role === PlayerRole.Human) {
+          this.pendingActions = [...selfActions, { type: ActionType.Pass }];
+          this.waitingForHuman = true;
+          this.emit('wait_action', {
+            playerIndex,
+            actions: this.pendingActions,
+            tile: drawnTile,
+            isSelfDraw: true,
+          });
+          return;
+        } else {
+          const decision = this.aiEngine.decideAction(player, selfActions, this.state);
+          if (decision.action === ActionType.Hu) {
+            this.scheduleAI(() => {
+              this.executeHu(playerIndex, drawnTile);
+            }, 'react');
+            return;
+          }
+          if (decision.action === ActionType.Gang) {
+            // 杠上杠
+            this.scheduleAI(() => {
+              this.executeGang(playerIndex, decision.tile!, decision.gangType!);
+            }, 'react');
+            return;
+          }
+        }
+      }
+
+      // 杠后出牌
+      this.state.currentPlayerIndex = playerIndex;
+      if (player.role === PlayerRole.Human) {
+        this.updateTingInfo(player);
+      } else {
+        this.scheduleAI(() => {
+          const decision = this.aiEngine.getBestDiscard(player, this.state);
+          this.executeDiscard(playerIndex, decision.tile!);
+        }, 'think');
+      }
+    } else {
+      this.endRound();
+    }
+  }
+
+  // ==================== 结算 ====================
+
+  /** 结束本局 */
+  private endRound(): void {
+    this.state.phase = GamePhase.Settlement;
+    this.emit('phase_change', { phase: GamePhase.Settlement });
+
+    // 判断是流局还是正常结束
+    const isLiuJu = this.state.huCount < 3 && this.state.wall.length === 0;
+
+    if (isLiuJu) {
+      // 流局查叫
+      const liuJuResult = settleLiuJu(this.state.players, this.state);
+      this.roundSettlement = liuJuResult;
+
+      // 应用分数
+      for (let i = 0; i < PLAYER_COUNT; i++) {
+        this.state.players[i].score += liuJuResult.scoreChanges[i];
+      }
+
+      this.emit('liu_ju', { settlement: liuJuResult });
+    } else {
+      // 正常结束（3家胡牌或其他）
+      this.roundSettlement = {
+        scoreChanges: this.state.players.map(p => p.score),
+        huResults: [],
+        gangResults: this.state.gangSettlements,
+      };
+    }
+
+    this.state.phase = GamePhase.GameOver;
+    this.emit('round_end', { settlement: this.roundSettlement });
+    this.emit('phase_change', { phase: GamePhase.GameOver });
+  }
+
+  // ==================== 工具方法 ====================
+
+  /** AI 延迟执行（模拟思考，随机化延迟让节奏更自然） */
+  private scheduleAI(fn: () => void, mode: 'think' | 'react' = 'think'): void {
+    if (this.aiDelay <= 0) {
+      fn(); // 无延迟直接执行（测试模式）
+      return;
+    }
+    let delay: number;
+    if (mode === 'react') {
+      // 碰/杠/胡等快速反应：0.4~1.0秒（真人看到牌后反应）
+      delay = 400 + Math.random() * 600;
+    } else {
+      // 出牌思考：1.0~2.5秒（真人需要想想出什么牌）
+      delay = 1000 + Math.random() * 1500;
+    }
+    setTimeout(fn, delay);
+  }
+
+  /** 创建空状态 */
+  private createEmptyState(): GameState {
+    const players: PlayerState[] = [];
+    for (let i = 0; i < PLAYER_COUNT; i++) {
+      players.push({
+        index: i,
+        role: i === 0 ? PlayerRole.Human : PlayerRole.AI,
+        hand: [],
+        melds: [],
+        discards: [],
+        queMen: null,
+        isHu: false,
+        huOrder: 0,
+        score: 0,
+        isTing: false,
+      });
+    }
+    return {
+      phase: GamePhase.Init,
+      players,
+      wall: [],
+      discardPool: [],
+      currentPlayerIndex: 0,
+      dealerIndex: 0,
+      lastDiscard: null,
+      huCount: 0,
+      gangSettlements: [],
+      remainingTiles: new Map(),
+      turnCount: 0,
+      diceResult: null,
+      wallSegments: [],
+    };
+  }
+
+  /**
+   * 获取真人玩家的手牌（排序后）
+   * 方便 UI 直接使用
+   */
+  getHumanHand(): TileCode[] {
+    return sortHand(this.state.players[0].hand);
+  }
+
+  /**
+   * 获取推荐定缺花色
+   */
+  getRecommendedQueMen(): Suit {
+    return this.aiEngine.chooseQueMen(this.state.players[0].hand);
+  }
+
+  /**
+   * 获取指定玩家的公开信息（AI 看不到手牌）
+   */
+  getPlayerPublicInfo(playerIndex: number) {
+    const p = this.state.players[playerIndex];
+    return {
+      index: p.index,
+      role: p.role,
+      handSize: p.hand.length,
+      melds: p.melds,
+      discards: p.discards,
+      queMen: p.queMen,
+      isHu: p.isHu,
+      huOrder: p.huOrder,
+      score: p.score,
+    };
+  }
+}
