@@ -947,6 +947,80 @@ body {
   font-size: 1rem;
 }
 
+/* ===== Seed 徽章 ===== */
+.seed-badge {
+  background: rgba(46, 204, 113, 0.2);
+  padding: 4px 12px;
+  border-radius: 8px;
+  color: #2ecc71;
+  font-size: 0.8rem;
+  cursor: pointer;
+  border: 1px solid rgba(46, 204, 113, 0.3);
+  transition: background 0.2s;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+}
+.seed-badge:hover {
+  background: rgba(46, 204, 113, 0.35);
+}
+
+/* ===== AI 个性标签 ===== */
+.ai-personality-tag {
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+/* ===== 调试面板 ===== */
+.debug-panel {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  background: rgba(0, 0, 0, 0.75);
+  border: 1px solid rgba(46, 204, 113, 0.4);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.75rem;
+  color: #a0d8b0;
+  z-index: 900;
+  min-width: 160px;
+  backdrop-filter: blur(4px);
+  font-family: 'SF Mono', 'Fira Code', monospace;
+}
+.debug-title {
+  font-weight: bold;
+  color: #2ecc71;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+}
+.debug-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+}
+.debug-label {
+  color: #888;
+  min-width: 40px;
+}
+.debug-value {
+  color: #e8c87a;
+}
+.debug-copy-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.8rem;
+  padding: 1px 4px;
+  border-radius: 3px;
+  transition: background 0.2s;
+}
+.debug-copy-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
 /* ===== 庄家标识 ===== */
 .dealer-badge {
   background: rgba(255, 215, 0, 0.3);

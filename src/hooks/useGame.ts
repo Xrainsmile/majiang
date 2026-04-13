@@ -15,6 +15,8 @@ import {
   speakAction, shouldChat, Dialect, preloadVoices,
   isAnySpeaking, canSpeak, VoicePriority,
 } from '../core/VoiceSystem';
+import { parseDebugParams, buildReplayUrl, DebugParams } from './useDebugParams';
+import { AIPersonalityType } from '../core/AIEngine';
 
 /** 玩家公开信息（含名字和语音） */
 export interface PlayerUIInfo {
@@ -110,6 +112,12 @@ export interface GameUIState {
     totalScore: number;
     winTile?: TileCode;
   }[];
+  /** 当前局 PRNG 种子（调试用） */
+  seed: number;
+  /** 是否处于调试模式 */
+  debugMode: boolean;
+  /** AI 个性信息（调试面板展示） */
+  aiPersonalities: { playerIndex: number; type: AIPersonalityType; name: string }[];
 }
 
 // ============================================================
@@ -151,6 +159,8 @@ export function useGame() {
   const voiceConfigsRef = useRef<VoiceConfig[]>([]);
   /** 各玩家本局开始时的累计积分（从 localStorage 恢复） */
   const baseScoresRef = useRef<number[]>([INITIAL_SCORE, INITIAL_SCORE, INITIAL_SCORE, INITIAL_SCORE]);
+  /** URL 调试参数（只解析一次） */
+  const debugParamsRef = useRef<DebugParams>(parseDebugParams());
 
   const [uiState, setUIState] = useState<GameUIState>({
     phase: GamePhase.Init,
@@ -174,6 +184,9 @@ export function useGame() {
     chaJiaoResults: [],
     isLiuJu: false,
     huResults: [],
+    seed: 0,
+    debugMode: debugParamsRef.current.debug,
+    aiPersonalities: [],
   });
 
   // 同步控制器状态到 UI
@@ -225,6 +238,9 @@ export function useGame() {
       chaJiaoResults: prev.chaJiaoResults,
       isLiuJu: prev.isLiuJu,
       huResults: prev.huResults,
+      seed: ctrl.getSeed(),
+      debugMode: prev.debugMode,
+      aiPersonalities: ctrl.getAIPersonalities(),
     }));
   }, []);
 
@@ -254,8 +270,17 @@ export function useGame() {
 
   // 初始化控制器
   useEffect(() => {
-    const ctrl = new GameController(600);
+    const dp = debugParamsRef.current;
+    const ctrl = new GameController(dp.aiDelay !== null ? dp.aiDelay : 600);
     controllerRef.current = ctrl;
+
+    // 应用 URL 调试参数
+    if (dp.seed > 0) {
+      ctrl.setSeed(dp.seed);
+    }
+    if (dp.aiPersonalities) {
+      ctrl.configureAI(dp.aiPersonalities);
+    }
 
     ctrl.on((event: GameEvent) => {
       // 每个事件都同步状态
@@ -536,5 +561,7 @@ export function useGame() {
     doAction,
     dismissHuAnnouncement,
     confirmDice,
+    debugParams: debugParamsRef.current,
+    buildReplayUrl,
   };
 }

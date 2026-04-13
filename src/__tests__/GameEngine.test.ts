@@ -355,34 +355,34 @@ describe('getAvailableActions', () => {
 // ============================================================
 
 describe('settleGang', () => {
-  it('暗杠：其余3家各付2分', () => {
+  it('暗杠：其余3家各付10分', () => {
     const players = [makePlayer({ index: 0, score: 0 }), makePlayer({ index: 1, score: 0 }),
                      makePlayer({ index: 2, score: 0 }), makePlayer({ index: 3, score: 0 })];
     settleGang(MeldType.AnGang, 0, undefined, players);
-    expect(players[0].score).toBe(6);
-    expect(players[1].score).toBe(-2);
-    expect(players[2].score).toBe(-2);
-    expect(players[3].score).toBe(-2);
+    expect(players[0].score).toBe(30);
+    expect(players[1].score).toBe(-10);
+    expect(players[2].score).toBe(-10);
+    expect(players[3].score).toBe(-10);
   });
 
-  it('明杠：点杠者付3分', () => {
+  it('明杠：点杠者付5分', () => {
     const players = [makePlayer({ index: 0, score: 0 }), makePlayer({ index: 1, score: 0 }),
                      makePlayer({ index: 2, score: 0 }), makePlayer({ index: 3, score: 0 })];
     settleGang(MeldType.MingGang, 0, 2, players);
-    expect(players[0].score).toBe(3);
+    expect(players[0].score).toBe(5);
     expect(players[1].score).toBe(0);
-    expect(players[2].score).toBe(-3);
+    expect(players[2].score).toBe(-5);
     expect(players[3].score).toBe(0);
   });
 
-  it('补杠：其余3家各付1分', () => {
+  it('补杠：其余3家各付5分', () => {
     const players = [makePlayer({ index: 0, score: 0 }), makePlayer({ index: 1, score: 0 }),
                      makePlayer({ index: 2, score: 0 }), makePlayer({ index: 3, score: 0 })];
     settleGang(MeldType.BuGang, 1, undefined, players);
-    expect(players[1].score).toBe(3);
-    expect(players[0].score).toBe(-1);
-    expect(players[2].score).toBe(-1);
-    expect(players[3].score).toBe(-1);
+    expect(players[1].score).toBe(15);
+    expect(players[0].score).toBe(-5);
+    expect(players[2].score).toBe(-5);
+    expect(players[3].score).toBe(-5);
   });
 
   it('已胡玩家不参与暗杠结算', () => {
@@ -391,10 +391,10 @@ describe('settleGang', () => {
                      makePlayer({ index: 2, score: 0 }),
                      makePlayer({ index: 3, score: 0 })];
     settleGang(MeldType.AnGang, 0, undefined, players);
-    expect(players[0].score).toBe(4);
+    expect(players[0].score).toBe(20);
     expect(players[1].score).toBe(0);
-    expect(players[2].score).toBe(-2);
-    expect(players[3].score).toBe(-2);
+    expect(players[2].score).toBe(-10);
+    expect(players[3].score).toBe(-10);
   });
 });
 

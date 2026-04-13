@@ -287,6 +287,9 @@ export interface GameState {
 
   /** 牌山分段（四面） */
   wallSegments: WallSegment[];
+
+  /** PRNG 种子（用于回放/调试，相同 seed 产生相同牌局） */
+  seed: number;
 }
 
 // ==================== AI 相关类型 ====================

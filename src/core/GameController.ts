@@ -23,7 +23,8 @@ import {
   rollDice, createFullDeck, shuffleDeck, buildWallSegments,
 } from './GameEngine';
 
-import { AIEngine } from './AIEngine';
+import { AIEngine, AI_PERSONALITIES, DEFAULT_AI_ASSIGNMENTS, AIPersonalityType } from './AIEngine';
+import { PRNG } from './PRNG';
 
 // ============================================================
 //  事件系统：控制器通过事件通知 UI 层
@@ -68,8 +69,8 @@ export class GameController {
   /** 当前游戏状态 */
   private state: GameState;
 
-  /** AI 引擎（共用一个实例） */
-  private aiEngine: AIEngine;
+  /** AI 引擎（每个 AI 玩家一个，支持不同个性） */
+  private aiEngines: Map<number, AIEngine> = new Map();
 
   /** 事件监听器列表 */
   private listeners: EventListener[] = [];
@@ -95,11 +96,64 @@ export class GameController {
   /** 日志开关 */
   private enableLog: boolean = true;
 
+  /** PRNG 实例（每局创建新的，保证可复现） */
+  private rng: PRNG;
+
+  /** 外部指定的种子（用于调试回放，0 表示自动生成） */
+  private forcedSeed: number = 0;
+
   constructor(aiDelay: number = 800) {
     this.aiDelay = aiDelay;
-    this.aiEngine = new AIEngine();
+    this.rng = new PRNG();
+    // 为 3 个 AI 玩家创建不同个性的引擎（P1, P2, P3）
+    this.initAIEngines();
     // 初始化空状态
     this.state = this.createEmptyState();
+  }
+
+  /** 初始化 AI 引擎（为每个 AI 分配个性） */
+  private initAIEngines(assignments?: AIPersonalityType[]): void {
+    const assign = assignments || DEFAULT_AI_ASSIGNMENTS;
+    this.aiEngines.clear();
+    for (let i = 0; i < assign.length; i++) {
+      const playerIdx = i + 1; // P1, P2, P3（P0 是真人）
+      const personality = AI_PERSONALITIES[assign[i]];
+      this.aiEngines.set(playerIdx, new AIEngine(personality));
+    }
+  }
+
+  /** 获取指定 AI 玩家的引擎 */
+  private getAI(playerIndex: number): AIEngine {
+    return this.aiEngines.get(playerIndex) || this.aiEngines.get(1)!;
+  }
+
+  /** 获取所有 AI 的个性信息（UI 展示用） */
+  getAIPersonalities(): { playerIndex: number; type: AIPersonalityType; name: string }[] {
+    const result: { playerIndex: number; type: AIPersonalityType; name: string }[] = [];
+    for (const [idx, engine] of this.aiEngines) {
+      result.push({ playerIndex: idx, type: engine.getPersonalityType(), name: engine.getPersonalityName() });
+    }
+    return result;
+  }
+
+  /** 设置强制种子（下一局生效，用于 URL 参数/调试） */
+  setSeed(seed: number): void {
+    this.forcedSeed = seed;
+  }
+
+  /** 获取当前局种子 */
+  getSeed(): number {
+    return this.rng.getSeed();
+  }
+
+  /** 设置 AI 延迟（毫秒，0=瞬间执行，用于调试） */
+  setAIDelay(delay: number): void {
+    this.aiDelay = delay;
+  }
+
+  /** 配置 AI 个性（公开接口，供 URL 参数调试系统调用） */
+  configureAI(assignments: AIPersonalityType[]): void {
+    this.initAIEngines(assignments);
   }
 
   /** 游戏日志输出 */
@@ -149,25 +203,30 @@ export class GameController {
    * @param dealerIndex 庄家索引（默认0）
    */
   startNewRound(dealerIndex: number = 0): void {
-    this.log('开局', `庄家=P${dealerIndex}`);
+    // 每局创建新 PRNG（使用强制种子或自动生成）
+    this.rng = new PRNG(this.forcedSeed > 0 ? this.forcedSeed : undefined);
+    const seed = this.rng.getSeed();
+
+    this.log('开局', `庄家=P${dealerIndex}`, `种子=${seed}`);
     // 阶段1：掷骰子
     this.state = this.createEmptyState();
     this.state.dealerIndex = dealerIndex;
+    this.state.seed = seed;
     this.state.phase = GamePhase.Rolling;
     this.roundSettlement = null;
     this.waitingForHuman = false;
     this.pendingActions = [];
     this.pendingContext = null;
 
-    // 掷骰子
-    const diceResult = rollDice(dealerIndex);
+    // 掷骰子（使用 PRNG）
+    const diceResult = rollDice(dealerIndex, this.rng);
     this.state.diceResult = diceResult;
 
     this.emit('phase_change', { phase: GamePhase.Rolling });
     this.emit('dice_roll', { diceResult });
 
-    // 构建牌山（动画用）
-    const deck = shuffleDeck(createFullDeck());
+    // 构建牌山（使用 PRNG 洗牌）
+    const deck = shuffleDeck(createFullDeck(), this.rng);
     const wallSegments = buildWallSegments(deck);
     this.state.wallSegments = wallSegments;
 
@@ -200,8 +259,10 @@ export class GameController {
     this.state.phase = GamePhase.Dealing;
     this.emit('phase_change', { phase: GamePhase.Dealing });
 
-    // 用 dealCards 实际发牌
-    this.state = dealCards(dealerIndex, diceResult);
+    // 用 dealCards 实际发牌（传递 PRNG 保证可复现）
+    const seed = this.state.seed;
+    this.state = dealCards(dealerIndex, diceResult, this.rng);
+    this.state.seed = seed; // 保持种子（dealCards 内部会重新创建 state）
     this.state.phase = GamePhase.Dealing; // 保持在发牌阶段
 
     // 发射发牌进度事件（用于UI逐步展示抓牌动画）
@@ -319,7 +380,7 @@ export class GameController {
   private processAIDingQue(): void {
     for (const player of this.state.players) {
       if (player.role === PlayerRole.AI && player.queMen === null) {
-        const suit = this.aiEngine.chooseQueMen(player.hand);
+        const suit = this.getAI(player.index).chooseQueMen(player.hand);
         player.queMen = suit;
         this.emit('ding_que', { playerIndex: player.index, suit });
       }
@@ -405,7 +466,7 @@ export class GameController {
           return;
         } else {
           // AI 自动决策（带延迟，模拟思考）
-          const decision = this.aiEngine.decideAction(player, selfActions, this.state);
+          const decision = this.getAI(playerIndex).decideAction(player, selfActions, this.state);
           this.log('AI决策', `P${playerIndex} 决定 ${decision.action} 理由:${decision.reason}`);
           if (decision.action === ActionType.Hu) {
             this.scheduleAI(() => {
@@ -435,7 +496,7 @@ export class GameController {
       // AI 出牌（带思考延迟，模拟真人看牌出牌的节奏）
       this.emit('ai_thinking', { playerIndex });
       this.scheduleAI(() => {
-        const decision = this.aiEngine.getBestDiscard(player, this.state);
+        const decision = this.getAI(playerIndex).getBestDiscard(player, this.state);
         this.log('AI出牌', `P${playerIndex} 打出 ${tileName(decision.tile!)}(${decision.tile}) 理由:${decision.reason}`);
         this.executeDiscard(playerIndex, decision.tile!);
       }, 'think');
@@ -528,7 +589,7 @@ export class GameController {
         });
         return;
       } else {
-        const decision = this.aiEngine.decideAction(
+        const decision = this.getAI(first.playerIndex).decideAction(
           this.state.players[first.playerIndex], first.actions, this.state
         );
         if (decision.action === ActionType.Hu) {
@@ -560,7 +621,7 @@ export class GameController {
         });
         return;
       } else {
-        const decision = this.aiEngine.decideAction(
+        const decision = this.getAI(first.playerIndex).decideAction(
           this.state.players[first.playerIndex], first.actions, this.state
         );
         if (decision.action === ActionType.Gang) {
@@ -731,7 +792,7 @@ export class GameController {
       // 等真人出牌
     } else {
       this.scheduleAI(() => {
-        const decision = this.aiEngine.getBestDiscard(player, this.state);
+        const decision = this.getAI(playerIndex).getBestDiscard(player, this.state);
         this.executeDiscard(playerIndex, decision.tile!);
       }, 'think');
     }
@@ -826,7 +887,7 @@ export class GameController {
           });
           return;
         } else {
-          const decision = this.aiEngine.decideAction(player, selfActions, this.state);
+          const decision = this.getAI(playerIndex).decideAction(player, selfActions, this.state);
           if (decision.action === ActionType.Hu) {
             this.scheduleAI(() => {
               this.executeHu(playerIndex, drawnTile);
@@ -849,7 +910,7 @@ export class GameController {
         this.updateTingInfo(player);
       } else {
         this.scheduleAI(() => {
-          const decision = this.aiEngine.getBestDiscard(player, this.state);
+          const decision = this.getAI(playerIndex).getBestDiscard(player, this.state);
           this.executeDiscard(playerIndex, decision.tile!);
         }, 'think');
       }
@@ -956,6 +1017,7 @@ export class GameController {
       turnCount: 0,
       diceResult: null,
       wallSegments: [],
+      seed: 0,
     };
   }
 
@@ -971,7 +1033,7 @@ export class GameController {
    * 获取推荐定缺花色
    */
   getRecommendedQueMen(): Suit {
-    return this.aiEngine.chooseQueMen(this.state.players[0].hand);
+    return this.getAI(1).chooseQueMen(this.state.players[0].hand);
   }
 
   /**

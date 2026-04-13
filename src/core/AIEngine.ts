@@ -2,6 +2,7 @@
  * ============================================================
  *  四川麻将（血战到底）—— AI 控制器
  *  实现基于向听数的进攻策略和基于危险度的防守策略
+ *  支持多种 AI 个性（激进/保守/平衡），让对局更有趣
  * ============================================================
  */
 
@@ -16,6 +17,8 @@ import {
   calculateShanten, calcAcceptTiles, checkTing, checkHu, recommendQueMen,
 } from './GameEngine';
 
+import { estimateRemainingTiles } from './TileTracker';
+
 // ============================================================
 //  AI 策略参数
 // ============================================================
@@ -28,14 +31,92 @@ interface AIConfig {
   lateGameDefenseMultiplier: number; // 后期防守加权
 }
 
-/** 极难 AI 配置 */
-const HARD_CONFIG: AIConfig = {
-  attackWeight: 0.6,
-  defenseWeight: 0.4,
-  dangerThreshold: 0.75,
-  enableProfiling: true,
-  lateGameDefenseMultiplier: 2.0,
+// ============================================================
+//  AI 个性系统
+// ============================================================
+
+/** AI 个性类型 */
+export type AIPersonalityType = 'aggressive' | 'conservative' | 'balanced';
+
+/** AI 个性配置（基于 AIConfig + 额外行为参数） */
+export interface AIPersonality {
+  type: AIPersonalityType;
+  name: string;         // 中文名称（展示用）
+  config: AIConfig;
+  /** 碰牌积极性：向听可退步几步仍碰（0=不退步, 1=允许退步1） */
+  pengTolerance: number;
+  /** 杠牌激进度：明杠/补杠是否更激进 */
+  gangAggression: number;
+  /** 清一色偏好加成（越高越倾向做清一色） */
+  qingYiSeBonus: number;
+  /** 碰碰胡偏好加成 */
+  pengPengBonus: number;
+}
+
+/** 激进型 —— "莽夫"：猛攻速攻，大牌优先，防守薄弱 */
+const AGGRESSIVE_PERSONALITY: AIPersonality = {
+  type: 'aggressive',
+  name: '激进型',
+  config: {
+    attackWeight: 0.8,
+    defenseWeight: 0.2,
+    dangerThreshold: 0.9,
+    enableProfiling: true,
+    lateGameDefenseMultiplier: 1.3,
+  },
+  pengTolerance: 1,
+  gangAggression: 1.5,
+  qingYiSeBonus: 15,
+  pengPengBonus: 10,
 };
+
+/** 保守型 —— "乌龟"：安全第一，小胡为主，极少冒险 */
+const CONSERVATIVE_PERSONALITY: AIPersonality = {
+  type: 'conservative',
+  name: '保守型',
+  config: {
+    attackWeight: 0.4,
+    defenseWeight: 0.6,
+    dangerThreshold: 0.55,
+    enableProfiling: true,
+    lateGameDefenseMultiplier: 2.8,
+  },
+  pengTolerance: 0,
+  gangAggression: 0.5,
+  qingYiSeBonus: 0,
+  pengPengBonus: 0,
+};
+
+/** 平衡型 —— "老手"：攻守兼备，伺机而动 */
+const BALANCED_PERSONALITY: AIPersonality = {
+  type: 'balanced',
+  name: '平衡型',
+  config: {
+    attackWeight: 0.6,
+    defenseWeight: 0.4,
+    dangerThreshold: 0.75,
+    enableProfiling: true,
+    lateGameDefenseMultiplier: 2.0,
+  },
+  pengTolerance: 0,
+  gangAggression: 1.0,
+  qingYiSeBonus: 5,
+  pengPengBonus: 5,
+};
+
+/** 全部预设个性 */
+export const AI_PERSONALITIES: Record<AIPersonalityType, AIPersonality> = {
+  aggressive: AGGRESSIVE_PERSONALITY,
+  conservative: CONSERVATIVE_PERSONALITY,
+  balanced: BALANCED_PERSONALITY,
+};
+
+/** 默认的 AI 个性分配（P1=激进, P2=保守, P3=平衡） */
+export const DEFAULT_AI_ASSIGNMENTS: AIPersonalityType[] = [
+  'aggressive',   // P1
+  'conservative',  // P2
+  'balanced',      // P3
+];
 
 // ============================================================
 //  AI 主控制器
@@ -43,10 +124,22 @@ const HARD_CONFIG: AIConfig = {
 
 export class AIEngine {
   private config: AIConfig;
+  private personality: AIPersonality;
   private profiles: Map<number, OpponentProfile> = new Map();
 
-  constructor(config: AIConfig = HARD_CONFIG) {
-    this.config = config;
+  constructor(personality: AIPersonality = BALANCED_PERSONALITY) {
+    this.personality = personality;
+    this.config = personality.config;
+  }
+
+  /** 获取当前个性类型 */
+  getPersonalityType(): AIPersonalityType {
+    return this.personality.type;
+  }
+
+  /** 获取个性中文名 */
+  getPersonalityName(): string {
+    return this.personality.name;
   }
 
   /** AI 定缺 */
@@ -137,6 +230,24 @@ export class AIEngine {
     const curShanten = calculateShanten(hand, melds.length);
     const results: TileEvaluation[] = [];
 
+    // 个性化：检测是否在做清一色方向
+    const suitCounts: Record<Suit, number> = { [Suit.Tiao]: 0, [Suit.Tong]: 0 };
+    for (const c of hand) suitCounts[codeToSuit(c)]++;
+    for (const m of melds) for (const t of m.tiles) suitCounts[codeToSuit(t)]++;
+    const dominantSuit = suitCounts[Suit.Tiao] >= suitCounts[Suit.Tong] ? Suit.Tiao : Suit.Tong;
+    const totalTiles = hand.length + melds.length * 3;
+    const dominantRatio = suitCounts[dominantSuit] / totalTiles;
+
+    // 个性化：检测碰碰胡倾向（手牌中对子/刻子多）
+    const cm = handToCountMap(hand);
+    let pairOrTripleCount = 0;
+    for (const count of cm.values()) {
+      if (count >= 2) pairOrTripleCount++;
+    }
+
+    // 牌河追踪：基于不完全信息推算剩余牌（替代上帝视角）
+    const estimatedRemaining = estimateRemainingTiles(player.index, gs);
+
     for (let i = 0; i < hand.length; i++) {
       const tile = hand[i];
       if (queMen && codeToSuit(tile) === queMen) continue;
@@ -144,7 +255,7 @@ export class AIEngine {
       // 模拟打出后
       const newHand = [...hand.slice(0, i), ...hand.slice(i + 1)];
       const shantenAfter = calculateShanten(newHand, melds.length);
-      const accepts = calcAcceptTiles(newHand, melds.length, gs.remainingTiles);
+      const accepts = calcAcceptTiles(newHand, melds.length, estimatedRemaining);
       const acceptCount = accepts.reduce((s, a) => s + a.remain, 0);
       const dangerLevel = this.calcDanger(tile, player.index, gs);
 
@@ -154,6 +265,21 @@ export class AIEngine {
       else if (shantenAfter < curShanten) atk += 30;  // 向听前进加分
       atk += acceptCount * 3;                          // 有效进张越多越好
       atk += this.calcIsolation(tile, hand) * 5;      // 孤张优先打出
+
+      // 个性化：清一色偏好 —— 打非主花色的牌加分
+      if (this.personality.qingYiSeBonus > 0 && dominantRatio >= 0.6) {
+        if (codeToSuit(tile) !== dominantSuit) {
+          atk += this.personality.qingYiSeBonus;       // 鼓励打掉非主花色
+        }
+      }
+
+      // 个性化：碰碰胡偏好 —— 保留对子/刻子，打孤张
+      if (this.personality.pengPengBonus > 0 && pairOrTripleCount >= 3) {
+        const tileCount = cm.get(tile) || 0;
+        if (tileCount === 1) {
+          atk += this.personality.pengPengBonus;         // 孤张加分（鼓励打出）
+        }
+      }
 
       // 防守分
       let def = 0;
@@ -341,7 +467,7 @@ export class AIEngine {
   //  碰杠决策
   // ============================================================
 
-  /** 是否应该杠 */
+  /** 是否应该杠（受个性 gangAggression 影响） */
   private shouldGang(player: PlayerState, action: AvailableAction, gs: GameState): boolean {
     const tile = action.tiles![0];
     // 缺门花色不杠
@@ -354,7 +480,9 @@ export class AIEngine {
     if (action.gangType === MeldType.BuGang) {
       const handWithout = player.hand.filter(c => c !== tile);
       const newShanten = calculateShanten(handWithout, player.melds.length + 1);
-      return newShanten <= 0; // 杠后仍然听牌才杠
+      // 激进型：即使向听+1也敢杠（搏杠后摸牌运气）
+      const threshold = this.personality.gangAggression >= 1.5 ? 1 : 0;
+      return newShanten <= threshold;
     }
 
     // 明杠：降低向听数或已听牌时杠
@@ -366,14 +494,17 @@ export class AIEngine {
         if (c === tile && removed < 3) { removed++; return false; }
         return true;
       });
+      const curShanten = calculateShanten(player.hand, player.melds.length);
       const newShanten = calculateShanten(filtered, player.melds.length + 1);
-      return newShanten <= calculateShanten(player.hand, player.melds.length);
+      // 激进型容忍向听退步1步仍杠
+      const tolerance = this.personality.gangAggression >= 1.5 ? 1 : 0;
+      return newShanten <= curShanten + tolerance;
     }
 
     return false;
   }
 
-  /** 是否应该碰 */
+  /** 是否应该碰（受个性 pengTolerance 影响） */
   private shouldPeng(player: PlayerState, action: AvailableAction, gs: GameState): boolean {
     const tile = action.tiles![0];
     // 缺门花色不碰
@@ -390,8 +521,8 @@ export class AIEngine {
     const curShanten = calculateShanten(player.hand, player.melds.length);
     const newShanten = calculateShanten(filtered, player.melds.length + 1);
 
-    // 碰后向听数不变或更好就碰
-    if (newShanten <= curShanten) return true;
+    // 碰后向听数在容忍范围内就碰
+    if (newShanten <= curShanten + this.personality.pengTolerance) return true;
 
     // 如果做碰碰胡/清一色方向且向听数只差1，也碰
     if (newShanten === curShanten + 1) {
@@ -399,6 +530,11 @@ export class AIEngine {
         codeToSuit(c) === codeToSuit(tile) || codeToSuit(c) === player.queMen
       );
       if (allSame) return true; // 清一色方向
+    }
+
+    // 保守型额外检查：牌山少时不碰（避免暴露更多信息）
+    if (this.personality.type === 'conservative' && gs.wall.length < 25) {
+      return false;
     }
 
     return false;

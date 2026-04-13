@@ -1,0 +1,221 @@
+---
+description: 
+alwaysApply: true
+enabled: true
+updatedAt: 2026-03-19T16:08:48.866Z
+provider: 
+---
+
+# 四川麻将（血战到底）—— 项目架构与技术栈说明
+
+## 一、项目概述
+
+一款基于 Web 的**四川麻将·血战到底**单机游戏。玩家（真人）与 3 个 AI 对战，支持完整的四川麻将规则：掷骰子→码牌→发牌→（无定缺，因简化为两花色）→出牌循环→碰/杠/胡→血战到底结算。
+
+- **部署地址**：`https://alphareader.site/majiang/`
+- **服务器**：Lighthouse `43.136.86.36`（Docker Nginx 反转代理，静态文件挂载在 `/home/majiang/`）
+- **Nginx 配置**：位于 `/home/Alphareader/deploy/nginx/conf.d/default.conf.template`，麻将使用 `location ^~ /majiang/` alias 规则
+- **Docker 挂载**：`docker-compose.yml` 中 frontend 容器挂载 `/home/majiang:/usr/share/nginx/majiang:ro`
+
+## 二、技术栈
+
+| 类别 | 技术 | 版本 |
+|------|------|------|
+| 框架 | React | 19.2 |
+| 语言 | TypeScript | 5.9 |
+| 构建工具 | Vite | 8.0 |
+| 测试框架 | Vitest | 4.1 |
+| 包管理器 | npm | - |
+| UI | 纯 CSS（无组件库） | - |
+| 牌面素材 | GitHub CDN（riichi-mahjong-tiles） | - |
+| 语音 | 预生成 MP3（CosyVoice 四川话），回退 Web Speech API | - |
+
+**零外部运行时依赖**——仅 `react` + `react-dom`，无路由、无状态管理库、无 UI 框架。
+
+## 三、目录结构
+
+```
+majiang/
+├── index.html              # 入口 HTML
+├── package.json            # 依赖 & 脚本
+├── vite.config.ts          # Vite 配置（base: '/majiang/'）
+├── vitest.config.ts        # 测试配置
+├── tsconfig.json           # TypeScript 配置
+├── public/
+│   └── voices/             # 265 个方言语音 MP3 + voice_manifest.json
+├── scripts/
+│   ├── generate_voices.py  # CosyVoice 批量生成语音脚本
+│   ├── ref_audio/          # 参考音频（自贡话）
+│   └── ...
+└── src/
+    ├── main.tsx            # React 入口
+    ├── App.tsx             # 主 UI 组件（≈930行，单文件包含全部界面）
+    ├── App.css             # 全部样式（≈2200行）
+    ├── core/               # 核心逻辑层（纯 TS，无 React 依赖）
+    │   ├── types.ts        # 所有类型定义、枚举、常量、工具函数
+    │   ├── GameEngine.ts   # 规则引擎（纯函数：发牌、胡牌检查、向听数、结算）
+    │   ├── GameController.ts # 游戏主控制器（流程调度、事件系统）
+    │   ├── AIEngine.ts     # AI 决策引擎（向听数+危险度+对手画像）
+    │   ├── NamePool.ts     # 历史名人随机名字库（150人）
+    │   └── VoiceSystem.ts  # 方言语音系统（报牌+随机聊天）
+    ├── hooks/
+    │   └── useGame.ts      # React Hook，桥接 GameController ↔ UI
+    └── __tests__/          # 单元测试
+        ├── types.test.ts
+        ├── GameEngine.test.ts
+        ├── GameController.test.ts
+        └── AIEngine.test.ts
+```
+
+## 四、核心架构（三层分离）
+
+### 4.1 逻辑层：`src/core/`
+
+完全与 React 解耦，可独立运行和测试。
+
+#### `types.ts` — 类型中枢
+- **花色**：`Suit.Tiao`（条）、`Suit.Tong`（筒）—— 简化版两花色，共 72 张牌
+- **TileCode 编码**：条=11~19，筒=21~29（数字编码，方便计算）
+- **核心类型**：`PlayerState`、`GameState`、`HuResult`、`TingInfo`、`RoundSettlement`
+- **番型枚举**：`FanType`（平胡、碰碰胡、清一色、七对、龙七对、清七对、金钩钓、将对、门清等13种）
+- **FAN_SCORES**：各番型的番数映射表
+- **阶段枚举**：`GamePhase`（Init→Rolling→Dealing→Playing→WaitAction→Settlement→GameOver）
+- **操作枚举**：`ActionType`（Draw/Discard/Peng/Gang/Hu/Pass/DingQue）
+
+#### `GameEngine.ts` — 规则引擎（≈1295行，全部纯函数）
+10 个功能分区：
+1. **洗牌&发牌**：`createFullDeck`、`shuffleDeck`、`rollDice`、`buildWallSegments`、`drawFromWall`、`dealCards`
+2. **定缺逻辑**：`recommendQueMen`（虽然当前两花色模式已废弃定缺，但代码保留）
+3. **向听数计算**：`calculateShanten`（递归拆牌法，支持普通形+七对子）
+4. **胡牌检查**：`checkHu` → `checkNormalHu` + `checkQiDuiHu`
+5. **番型识别**：`identifyFans`（清一色、碰碰胡、七对、龙七对、清七对、金钩钓、将对、门清等）
+6. **有效进张**：`calcAcceptTiles`
+7. **听牌检查**：`checkTing`
+8. **碰杠检查**：`getAvailableActions`
+9. **杠牌结算**：`settleGang`（刮风下雨：明杠5分、暗杠10分、补杠5分×每家）
+10. **流局查叫**：`settleLiuJu`（查叫+花猪赔偿+杠分退回）
+
+#### `GameController.ts` — 流程控制器（≈975行）
+- **类**：`GameController`（单例模式，持有 `GameState`、`AIEngine`）
+- **事件系统**：自定义 EventEmitter 模式（`on(listener)` / `emit(type, data)`）
+- **事件类型**：`phase_change`、`dice_roll`、`deal_complete`、`draw`、`discard`、`peng`、`gang`、`hu`、`gang_settle`、`wait_action`、`player_out`、`liu_ju`、`round_end`、`ai_thinking`、`ting_update`
+- **游戏流程**：
+  - `startNewRound()` → 掷骰子 → 等 UI `confirmDice()` → `executeDeal()` → 发牌动画 → `finishDeal()` → 进入 Playing
+  - `startTurn(idx)` → 摸牌 → 检查自摸操作 → AI/真人出牌
+  - `executeDiscard()` → `checkOtherPlayersActions()` → 处理碰/杠/胡 → `afterDiscardCheck()` → 下一轮
+  - `executeHu()` → 计分（基础5分×番数）→ 血战到底继续/结束
+  - `endRound()` → 流局查叫 or 正常结算 → `round_end` 事件
+- **AI 调度**：`scheduleAI(fn, mode)` 模拟思考延迟（出牌1.5~4秒，反应0.6~1.6秒）
+- **计分规则**：基础 5 分 × 番数。自摸=每家付，点炮=点炮者独付
+- **记录**：`huResults[]` 记录每次胡牌明细，`gangSettlements[]` 记录杠牌结算
+
+#### `AIEngine.ts` — AI 决策引擎（≈455行）
+- **策略**：攻守平衡（进攻权重0.6 / 防守权重0.4）
+- **出牌决策**（`getBestDiscard`）：
+  1. 优先打缺门牌
+  2. 评估所有手牌（`evaluateAllTiles`）：向听数变化、有效进张数、孤立度、危险度
+  3. 游戏阶段调整（牌山少→加大防守）
+- **操作决策**（`decideAction`）：胡>杠>碰>过
+- **对手画像**（`OpponentProfile`）：推测缺门、清一色方向、是否听牌、各牌危险度
+- **杠牌判断**：暗杠几乎必杠、补杠/明杠需不降向听
+- **碰牌判断**：碰后向听不升才碰
+
+#### `NamePool.ts` — 名字库
+- 150 位历史名人（中外古今），包含性别标记
+- `assignPlayerNames()` 随机分配 4 人（真人恒为 P0）
+
+#### `VoiceSystem.ts` — 语音系统（≈726行）
+- **方言**：自贡话、隆昌话
+- **报牌语音**：打牌时播放对应方言叫法 MP3（`public/voices/` 目录，265个文件）
+- **随机聊天**：6%概率触发闲聊语音（如"你慢点嘛"、"打快点"等）
+- **动作语音**：碰/杠/胡/点炮/流局 对应语句
+- **播放控制**：优先级队列（TileCall > Action > Chat），防止多人同时说话
+- **回退**：MP3 加载失败时回退到 Web Speech API
+
+### 4.2 桥接层：`src/hooks/useGame.ts`
+
+将命令式的 `GameController` 转化为声明式的 React 状态：
+
+- **`GameUIState`**：UI 渲染所需的所有数据（手牌、玩家信息、骰子、牌山、气泡、公告等）
+- **状态同步**：`syncState()` 将 Controller 状态映射为 UI 状态
+- **事件处理**：监听 Controller 事件，触发语音、更新聊天气泡、胡牌公告等
+- **积分持久化**：`localStorage` 存储 `majiang_scores`（名字→累计积分），初始 1000 分
+- **操作接口暴露**：`startGame`、`discard`、`doAction`、`confirmDice`、`dismissHuAnnouncement`
+
+### 4.3 展示层：`src/App.tsx` + `src/App.css`
+
+- **单文件大组件**（≈930行），包含所有 UI 渲染逻辑
+- **牌面素材**：从 GitHub CDN 加载 riichi-mahjong-tiles PNG
+- **核心 UI 区域**：
+  - 牌桌（四方位布局：上/右/下/左）
+  - 真人手牌区（可点击出牌，高亮刚摸到的牌）
+  - AI 手牌（背面显示）
+  - 副露区（碰/杠展示）
+  - 出牌区（牌河）
+  - 操作按钮区（碰/杠/胡/过 按钮）
+  - 骰子动画（掷骰子阶段）
+  - 发牌进度条
+  - 胡牌全屏公告（5秒自动消失）
+  - 聊天气泡（3秒自动消失）
+  - 结算面板（胡牌明细 + 刮风下雨明细 + 查叫结果 + 得分汇总）
+  - 音量控制
+- **纯 CSS**：响应式布局，大量使用 `rgba` 半透明效果、渐变、圆角、动画
+
+## 五、数据流
+
+```
+用户操作（点击出牌/碰/杠/胡/过）
+    ↓
+useGame Hook（discard / doAction）
+    ↓
+GameController（流程调度）
+    ├── GameEngine（规则计算：胡牌/向听/结算）
+    ├── AIEngine（AI 决策）
+    └── emit 事件
+         ↓
+    useGame Hook（监听事件 → syncState + 语音 + 气泡）
+         ↓
+    React setState → App.tsx 重新渲染
+```
+
+## 六、游戏规则参数
+
+| 参数 | 值 | 说明 |
+|------|----|------|
+| 花色数 | 2（条+筒） | 简化版，无万子 |
+| 总牌数 | 72 = 2×9×4 | |
+| 玩家数 | 4（1真人+3AI）| P0=真人 |
+| 基础分 | 5 | 番数×5=实际分 |
+| 初始积分 | 1000 | localStorage 持久化 |
+| AI 延迟 | 出牌1.5~4s，反应0.6~1.6s | 10%概率额外慢 |
+| 结束条件 | 3家胡牌 or 牌山空 | 血战到底 |
+| 流局 | 查叫+花猪赔偿 | |
+
+## 七、构建与部署
+
+```bash
+# 本地开发
+npm run dev          # Vite dev server, port 3000
+
+# 构建
+npm run build        # 输出到 dist/，base='/majiang/'
+
+# 测试
+npm run test         # vitest run
+npm run test:watch   # vitest watch
+
+# 部署到服务器
+rsync -avz --delete dist/ ubuntu@43.136.86.36:/home/majiang/
+# 如 nginx 配置有变，需要重启容器：
+# cd /home/Alphareader && sudo docker compose up -d --force-recreate frontend
+```
+
+## 八、关键设计决策
+
+1. **两花色简化**：去掉万子（72张），加快对局节奏，适合休闲玩
+2. **无定缺**：两花色不需要定缺环节，代码保留兼容但跳过
+3. **事件驱动架构**：Controller 发射事件，UI 监听更新，职责分离清晰
+4. **AI 延迟随机化**：模拟真人打牌节奏，偶尔犹豫更长
+5. **方言语音预生成**：CosyVoice 离线生成 MP3 存 public，避免在线 TTS 延迟
+6. **积分 localStorage 持久化**：连续多局保持积分，按名字索引
+7. **牌面素材 CDN**：使用 GitHub 开源日本麻将素材，映射为中国麻将花色名

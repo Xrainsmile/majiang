@@ -42,6 +42,8 @@ import {
   SUIT_OFFSET,
 } from './types';
 
+import { PRNG } from './PRNG';
+
 // ============================================================
 //  第一部分：洗牌 & 发牌
 // ============================================================
@@ -63,11 +65,14 @@ export function createFullDeck(): TileCode[] {
 /**
  * Fisher-Yates 洗牌算法
  * 保证每种排列等概率出现
+ * @param deck 原始牌组
+ * @param rng  可选 PRNG 实例，不传则使用 Math.random()
  */
-export function shuffleDeck(deck: TileCode[]): TileCode[] {
+export function shuffleDeck(deck: TileCode[], rng?: PRNG): TileCode[] {
+  const rand = rng ? () => rng.random() : Math.random;
   const shuffled = [...deck];
   for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rand() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
@@ -76,10 +81,13 @@ export function shuffleDeck(deck: TileCode[]): TileCode[] {
 /**
  * 掷骰子
  * 返回两个骰子的结果和推算的抓牌方位、起始墩
+ * @param dealerIndex 庄家索引
+ * @param rng 可选 PRNG 实例，不传则使用 Math.random()
  */
-export function rollDice(dealerIndex: number): DiceResult {
-  const die1 = Math.floor(Math.random() * 6) + 1;
-  const die2 = Math.floor(Math.random() * 6) + 1;
+export function rollDice(dealerIndex: number, rng?: PRNG): DiceResult {
+  const rand = rng ? () => rng.random() : Math.random;
+  const die1 = Math.floor(rand() * 6) + 1;
+  const die2 = Math.floor(rand() * 6) + 1;
   const total = die1 + die2;
 
   // 从庄家开始逆时针数方位:
@@ -188,14 +196,14 @@ export function drawFromWall(
  * 庄家14张（多摸一张，直接出牌），闲家13张
  * @returns 发牌后的游戏状态
  */
-export function dealCards(dealerIndex: number, diceResult?: DiceResult): GameState {
-  const deck = shuffleDeck(createFullDeck());
+export function dealCards(dealerIndex: number, diceResult?: DiceResult, rng?: PRNG): GameState {
+  const deck = shuffleDeck(createFullDeck(), rng);
 
   // 构建牌山分段
   const wallSegments = buildWallSegments(deck);
 
   // 掷骰子（如果没有传入）
-  const dice = diceResult || rollDice(dealerIndex);
+  const dice = diceResult || rollDice(dealerIndex, rng);
 
   // 按照真实规则从牌山抓牌
   const { drawOrder } = drawFromWall(wallSegments, dice);
@@ -279,6 +287,7 @@ export function dealCards(dealerIndex: number, diceResult?: DiceResult): GameSta
     turnCount: 0,
     diceResult: dice,
     wallSegments: remainingSegments,
+    seed: rng ? rng.getSeed() : 0,
   };
 }
 

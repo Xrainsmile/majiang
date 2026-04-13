@@ -82,6 +82,13 @@ const ACTION_CONFIG: Record<string, { icon: string; label: string; className: st
   [ActionType.Pass]: { icon: '👋', label: '过', className: 'btn-action-pass' },
 };
 
+// AI 个性标签配置（调试面板用）
+const AI_PERSONALITY_LABEL: Record<string, { icon: string; label: string; color: string }> = {
+  aggressive: { icon: '🔥', label: '激进', color: '#e74c3c' },
+  conservative: { icon: '🛡️', label: '保守', color: '#3498db' },
+  balanced: { icon: '⚖️', label: '均衡', color: '#2ecc71' },
+};
+
 // ===== 3D骰子面：用圆点绘制 =====
 function DiceFace3D({ value }: { value: number }) {
   // 标准骰子点位布局
@@ -366,7 +373,7 @@ function DealingAnimation({ progress, dealerIndex, playerNames }: {
 }
 
 export default function App() {
-  const { state, startGame, discard, doAction, dismissHuAnnouncement, confirmDice } = useGame();
+  const { state, startGame, discard, doAction, dismissHuAnnouncement, confirmDice, debugParams, buildReplayUrl } = useGame();
   const [diceAnimDone, setDiceAnimDone] = useState(false);
   const [muted, setMutedState] = useState(getMuted());
   const boardRef = useRef<HTMLDivElement>(null);
@@ -396,6 +403,16 @@ export default function App() {
 
   // 获取性别图标
   const genderIcon = (g: Gender) => g === 'female' ? '👩' : '👨';
+
+  /** 获取指定 AI 玩家的个性标签（仅调试模式展示） */
+  const getAITag = (playerIndex: number) => {
+    if (!state.debugMode) return null;
+    const ai = state.aiPersonalities.find(a => a.playerIndex === playerIndex);
+    if (!ai) return null;
+    const cfg = AI_PERSONALITY_LABEL[ai.type];
+    if (!cfg) return null;
+    return <span className="ai-personality-tag" style={{ color: cfg.color }} title={`AI 个性: ${cfg.label}`}>{cfg.icon}{cfg.label}</span>;
+  };
 
   // ===== 初始界面 =====
   if (state.phase === GamePhase.Init) {
@@ -477,14 +494,14 @@ export default function App() {
       <div className="game-board" ref={boardRef}>
         {/* 顶部：对面玩家(2号) */}
         <div className="player-area player-top">
-          <OpponentTop player={topPlayer} isCurrent={state.currentPlayer === 2} isDealer={state.dealerIndex === 2} />
+          <OpponentTop player={topPlayer} isCurrent={state.currentPlayer === 2} isDealer={state.dealerIndex === 2} aiTag={getAITag(2)} />
         </div>
 
         {/* 中间行 */}
         <div className="middle-row">
           {/* 左侧：左手玩家(3号) */}
           <div className="player-area player-left">
-            <OpponentSide player={leftPlayer} isCurrent={state.currentPlayer === 3} side="left" isDealer={state.dealerIndex === 3} />
+            <OpponentSide player={leftPlayer} isCurrent={state.currentPlayer === 3} side="left" isDealer={state.dealerIndex === 3} aiTag={getAITag(3)} />
           </div>
 
           {/* 中间：信息区 + 出牌池 */}
@@ -503,6 +520,15 @@ export default function App() {
                 {state.phase === GamePhase.Playing ? '🎮 进行中' :
                  state.phase === GamePhase.GameOver ? '🏁 已结束' : '⏳'}
               </span>
+              {state.seed > 0 && state.debugMode && (
+                <span className="seed-badge" title={`种子: ${state.seed}\n点击复制回放链接`}
+                  onClick={() => {
+                    const url = buildReplayUrl(state.seed, true);
+                    navigator.clipboard?.writeText(url);
+                  }}>
+                  🌱 {state.seed}
+                </span>
+              )}
             </div>
             {/* 中间出牌池 — 展示所有已打出的牌 */}
             <div className="discard-pool">
@@ -537,7 +563,7 @@ export default function App() {
 
           {/* 右侧：右手玩家(1号) */}
           <div className="player-area player-right">
-            <OpponentSide player={rightPlayer} isCurrent={state.currentPlayer === 1} side="right" isDealer={state.dealerIndex === 1} />
+            <OpponentSide player={rightPlayer} isCurrent={state.currentPlayer === 1} side="right" isDealer={state.dealerIndex === 1} aiTag={getAITag(1)} />
           </div>
         </div>
 
@@ -646,6 +672,40 @@ export default function App() {
       })}
 
       {/* 事件日志 — 已隐藏，仅 console 输出 */}
+
+      {/* 调试面板（debug=true 时显示） */}
+      {state.debugMode && state.phase !== GamePhase.Init && (
+        <div className="debug-panel">
+          <div className="debug-title">🔧 Debug</div>
+          {state.seed > 0 && (
+            <div className="debug-row">
+              <span className="debug-label">Seed:</span>
+              <span className="debug-value">{state.seed}</span>
+              <button className="debug-copy-btn" onClick={() => {
+                const url = buildReplayUrl(state.seed, true);
+                navigator.clipboard?.writeText(url);
+              }} title="复制回放链接">📋</button>
+            </div>
+          )}
+          {state.aiPersonalities.length > 0 && (
+            <div className="debug-row">
+              <span className="debug-label">AI:</span>
+              <span className="debug-value">
+                {state.aiPersonalities.map(a => {
+                  const cfg = AI_PERSONALITY_LABEL[a.type];
+                  return cfg ? `P${a.playerIndex}${cfg.icon}${cfg.label}` : `P${a.playerIndex}:${a.type}`;
+                }).join(' ')}
+              </span>
+            </div>
+          )}
+          {debugParams.aiDelay !== null && (
+            <div className="debug-row">
+              <span className="debug-label">Delay:</span>
+              <span className="debug-value">{debugParams.aiDelay}ms</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 胡牌大展示 */}
       {state.huAnnouncement && (
@@ -841,10 +901,11 @@ export default function App() {
 }
 
 // ===== 对面玩家（顶部，横排） =====
-function OpponentTop({ player, isCurrent, isDealer }: {
+function OpponentTop({ player, isCurrent, isDealer, aiTag }: {
   player: { index: number; handSize: number; melds: any[]; discards: TileCode[]; queMen: Suit | null; isHu: boolean; score: number; name: string; gender: Gender; dialect: string };
   isCurrent: boolean;
   isDealer: boolean;
+  aiTag?: React.ReactNode;
 }) {
   if (!player) return null;
   const icon = player.gender === 'female' ? '👩' : '👨';
@@ -852,6 +913,7 @@ function OpponentTop({ player, isCurrent, isDealer }: {
     <div className={`opponent-info ${isCurrent ? 'is-current' : ''} ${player.isHu ? 'is-hu' : ''}`}>
       <div className="opponent-header">
         <span className="opponent-name">{icon} {player.name}</span>
+        {aiTag}
         {isDealer && <span className="dealer-badge-small">庄</span>}
         <span className="opponent-score">💰{player.score}</span>
         {player.isHu && <span className="hu-badge-small">胡</span>}
@@ -879,11 +941,12 @@ function OpponentTop({ player, isCurrent, isDealer }: {
 }
 
 // ===== 侧面玩家（左右，竖排） =====
-function OpponentSide({ player, isCurrent, side, isDealer }: {
+function OpponentSide({ player, isCurrent, side, isDealer, aiTag }: {
   player: { index: number; handSize: number; melds: any[]; discards: TileCode[]; queMen: Suit | null; isHu: boolean; score: number; name: string; gender: Gender; dialect: string };
   isCurrent: boolean;
   side: 'left' | 'right';
   isDealer: boolean;
+  aiTag?: React.ReactNode;
 }) {
   if (!player) return null;
   const icon = player.gender === 'female' ? '👩' : '👨';
@@ -912,6 +975,7 @@ function OpponentSide({ player, isCurrent, side, isDealer }: {
     <div className={`opponent-side ${side} ${isCurrent ? 'is-current' : ''} ${player.isHu ? 'is-hu' : ''}`}>
       <div className="opponent-header">
         <span className="opponent-name">{icon} {player.name}</span>
+        {aiTag}
         {isDealer && <span className="dealer-badge-small">庄</span>}
         <span className="opponent-score">💰{player.score}</span>
         {player.isHu && <span className="hu-badge-small">胡</span>}
