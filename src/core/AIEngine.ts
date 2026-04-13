@@ -58,11 +58,11 @@ const AGGRESSIVE_PERSONALITY: AIPersonality = {
   type: 'aggressive',
   name: '激进型',
   config: {
-    attackWeight: 0.8,
-    defenseWeight: 0.2,
+    attackWeight: 0.85,
+    defenseWeight: 0.15,
     dangerThreshold: 0.9,
     enableProfiling: true,
-    lateGameDefenseMultiplier: 1.3,
+    lateGameDefenseMultiplier: 1.1,
   },
   pengTolerance: 1,
   gangAggression: 1.5,
@@ -75,11 +75,11 @@ const CONSERVATIVE_PERSONALITY: AIPersonality = {
   type: 'conservative',
   name: '保守型',
   config: {
-    attackWeight: 0.4,
-    defenseWeight: 0.6,
+    attackWeight: 0.5,
+    defenseWeight: 0.5,
     dangerThreshold: 0.55,
     enableProfiling: true,
-    lateGameDefenseMultiplier: 2.8,
+    lateGameDefenseMultiplier: 1.8,
   },
   pengTolerance: 0,
   gangAggression: 0.5,
@@ -92,13 +92,13 @@ const BALANCED_PERSONALITY: AIPersonality = {
   type: 'balanced',
   name: '平衡型',
   config: {
-    attackWeight: 0.6,
-    defenseWeight: 0.4,
+    attackWeight: 0.65,
+    defenseWeight: 0.35,
     dangerThreshold: 0.75,
     enableProfiling: true,
-    lateGameDefenseMultiplier: 2.0,
+    lateGameDefenseMultiplier: 1.6,
   },
-  pengTolerance: 0,
+  pengTolerance: 1,
   gangAggression: 1.0,
   qingYiSeBonus: 5,
   pengPengBonus: 5,
@@ -167,6 +167,38 @@ export class AIEngine {
         return {
           action: ActionType.Discard, tile: safest,
           evaluation: 100, reason: `优先打缺门: ${tileName(safest)}`,
+        };
+      }
+    }
+
+    // 2.5 听牌快速路径：已听牌时，选能保持听牌且最安全的牌打
+    const curShanten = calculateShanten(hand, melds.length);
+    if (curShanten <= 0) {
+      // 已经听牌（向听=0或-1），找打哪张能保持听牌
+      const keepTingCandidates: { tile: TileCode; danger: number; accepts: number }[] = [];
+      for (let i = 0; i < hand.length; i++) {
+        const tile = hand[i];
+        if (queMen && codeToSuit(tile) === queMen) continue;
+        // 跳过重复牌
+        if (i > 0 && hand[i] === hand[i - 1]) continue;
+        const newHand = [...hand.slice(0, i), ...hand.slice(i + 1)];
+        const shantenAfter = calculateShanten(newHand, melds.length);
+        if (shantenAfter <= 0) {
+          const danger = this.calcDanger(tile, player.index, gameState);
+          const accepts = calcAcceptTiles(newHand, melds.length).reduce((s, a) => s + a.remain, 0);
+          keepTingCandidates.push({ tile, danger, accepts });
+        }
+      }
+      if (keepTingCandidates.length > 0) {
+        // 优先选进张多的，进张相同选最安全的
+        keepTingCandidates.sort((a, b) => {
+          if (b.accepts !== a.accepts) return b.accepts - a.accepts;
+          return a.danger - b.danger;
+        });
+        const best = keepTingCandidates[0];
+        return {
+          action: ActionType.Discard, tile: best.tile,
+          evaluation: 999, reason: `听牌中，安全出: ${tileName(best.tile)} 进张=${best.accepts}`,
         };
       }
     }
@@ -262,9 +294,16 @@ export class AIEngine {
       // 进攻分
       let atk = 0;
       if (shantenAfter > curShanten) atk -= 50;      // 向听倒退重罚
-      else if (shantenAfter < curShanten) atk += 30;  // 向听前进加分
-      atk += acceptCount * 3;                          // 有效进张越多越好
+      else if (shantenAfter < curShanten) atk += 40;  // 向听前进加分（提高奖励）
+      atk += acceptCount * 6;                          // 有效进张越多越好（大幅提升权重）
       atk += this.calcIsolation(tile, hand) * 5;      // 孤张优先打出
+
+      // 听牌加速：向听数<=1时额外奖励进张多的选择
+      if (curShanten <= 1 && shantenAfter <= curShanten) {
+        atk += acceptCount * 4;                        // 接近听牌时更看重进张
+        if (shantenAfter === -1) atk += 200;           // 打出后直接听牌：巨大加分
+        if (shantenAfter < curShanten) atk += 80;      // 向听前进时额外大奖励
+      }
 
       // 个性化：清一色偏好 —— 打非主花色的牌加分
       if (this.personality.qingYiSeBonus > 0 && dominantRatio >= 0.6) {
@@ -281,10 +320,10 @@ export class AIEngine {
         }
       }
 
-      // 防守分
+      // 防守分（大幅降低防守惩罚，避免过度保守导致流局）
       let def = 0;
-      def -= dangerLevel * 40;                         // 危险牌扣分
-      if (gs.discardPool.includes(tile)) def += 10;    // 已出过相对安全
+      def -= dangerLevel * 18;                         // 危险牌扣分（从40降到18）
+      if (gs.discardPool.includes(tile)) def += 5;     // 已出过相对安全
 
       const score = atk * this.config.attackWeight + def * this.config.defenseWeight;
       results.push({ tile, shantenAfter, acceptCount, dangerLevel, score });
@@ -434,7 +473,8 @@ export class AIEngine {
   /** 推测是否听牌 */
   private inferTing(opp: PlayerState, gs: GameState): boolean {
     if (opp.melds.length >= 3 && opp.hand.length <= 4) return true;
-    if (gs.wall.length < 30 && opp.hand.length <= 7) return true;
+    // 只在牌山很少（<15）时才基于手牌数推测听牌（从30降到15，避免过早防守）
+    if (gs.wall.length < 15 && opp.hand.length <= 4) return true;
     if (opp.discards.length >= 3) {
       const recent = opp.discards.slice(-3);
       const rawCount = recent.filter(t => !gs.discardPool.slice(0, -3).includes(t)).length;
@@ -532,8 +572,8 @@ export class AIEngine {
       if (allSame) return true; // 清一色方向
     }
 
-    // 保守型额外检查：牌山少时不碰（避免暴露更多信息）
-    if (this.personality.type === 'conservative' && gs.wall.length < 25) {
+    // 保守型额外检查：牌山极少时不碰（避免暴露更多信息）
+    if (this.personality.type === 'conservative' && gs.wall.length < 8) {
       return false;
     }
 
@@ -566,14 +606,14 @@ export class AIEngine {
   /** 根据游戏阶段调整评分 */
   private adjustForPhase(evals: TileEvaluation[], gs: GameState): TileEvaluation[] {
     const wallRatio = gs.wall.length / 72;
-    // 牌山剩余少 → 加大防守权重
-    const defMultiplier = wallRatio < 0.3
-      ? this.config.lateGameDefenseMultiplier
-      : wallRatio < 0.5 ? 1.5 : 1.0;
+    // 后期防守加权降低：避免过度保守导致流局
+    const defMultiplier = wallRatio < 0.15
+      ? this.config.lateGameDefenseMultiplier * 0.6  // 末期（牌山<11张）：温和加防
+      : wallRatio < 0.3 ? 1.2 : 1.0;                // 中后期微调
 
     return evals.map(e => ({
       ...e,
-      score: e.score - e.dangerLevel * 20 * (defMultiplier - 1),
+      score: e.score - e.dangerLevel * 8 * (defMultiplier - 1),  // 从20降到8
     }));
   }
 

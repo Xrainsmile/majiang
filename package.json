@@ -6,7 +6,9 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:regression": "vitest run src/__tests__/regression.test.ts",
+    "regression": "npx tsx scripts/run_regression.ts"
   },
   "keywords": [],
   "author": "",

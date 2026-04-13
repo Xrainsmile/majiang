@@ -853,9 +853,10 @@ function checkPengPengHu(hand: TileCode[], melds: Meld[]): boolean {
 
 /**
  * 检查带幺九：每一组面子/雀头都包含1或9
+ * 正确实现：需要递归拆牌，验证拆出的每组面子和雀头中都至少有一张幺九牌
  */
 function checkDaiYaoJiu(hand: TileCode[], melds: Meld[]): boolean {
-  // 检查副露中每组是否含幺九
+  // 1. 检查副露中每组是否含幺九
   for (const meld of melds) {
     const hasYaoJiu = meld.tiles.some(t => {
       const { value } = codeToSuitValue(t);
@@ -864,12 +865,115 @@ function checkDaiYaoJiu(hand: TileCode[], melds: Meld[]): boolean {
     if (!hasYaoJiu) return false;
   }
 
-  // 手牌中每个面子组合也需要含幺九
-  // 简化判断：检查所有牌是否都与幺九相关
-  return hand.every(code => {
-    const { value } = codeToSuitValue(code);
-    return value === 1 || value === 9;
-  });
+  // 2. 检查手牌拆分后每组面子/雀头是否都含幺九
+  //    使用递归拆牌法：枚举雀头 → 拆面子 → 验证每组
+  const countMap = handToCountMap(hand);
+  const codes = Array.from(countMap.keys()).sort((a, b) => a - b);
+
+  for (const code of codes) {
+    const count = countMap.get(code)!;
+    if (count < 2) continue;
+
+    // 枚举雀头
+    const { value: pairVal } = codeToSuitValue(code);
+    const pairHasYaoJiu = pairVal === 1 || pairVal === 9;
+
+    const mapCopy = new Map(countMap);
+    mapCopy.set(code, count - 2);
+    if (mapCopy.get(code) === 0) mapCopy.delete(code);
+
+    // 递归拆面子并收集每组
+    const groups: TileCode[][] = [];
+    if (splitMentsuCollect(mapCopy, groups) && pairHasYaoJiu) {
+      // 验证每组面子都含幺九
+      const allGroupsHaveYaoJiu = groups.every(group =>
+        group.some(t => {
+          const { value } = codeToSuitValue(t);
+          return value === 1 || value === 9;
+        })
+      );
+      if (allGroupsHaveYaoJiu) return true;
+    }
+  }
+
+  // 3. 七对子形式的带幺九：每对都含幺九
+  if (hand.length === 14 && melds.length === 0) {
+    const cm = handToCountMap(hand);
+    let isPairs = true;
+    for (const count of cm.values()) {
+      if (count !== 2 && count !== 4) { isPairs = false; break; }
+    }
+    if (isPairs) {
+      const allPairsYaoJiu = Array.from(cm.keys()).every(t => {
+        const { value } = codeToSuitValue(t);
+        return value === 1 || value === 9;
+      });
+      if (allPairsYaoJiu) return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * 递归拆面子并收集每组牌（用于带幺九检查）
+ */
+function splitMentsuCollect(countMap: Map<TileCode, number>, groups: TileCode[][]): boolean {
+  const codes = Array.from(countMap.keys()).sort((a, b) => a - b);
+  let firstCode: TileCode | null = null;
+
+  for (const code of codes) {
+    if ((countMap.get(code) || 0) > 0) {
+      firstCode = code;
+      break;
+    }
+  }
+
+  if (firstCode === null) return true; // 全部拆完
+
+  const count = countMap.get(firstCode)!;
+
+  // 尝试刻子
+  if (count >= 3) {
+    const mapCopy = new Map(countMap);
+    mapCopy.set(firstCode, count - 3);
+    if (mapCopy.get(firstCode) === 0) mapCopy.delete(firstCode);
+    const newGroups = [...groups, [firstCode, firstCode, firstCode] as TileCode[]];
+    if (splitMentsuCollect(mapCopy, newGroups)) {
+      groups.length = 0;
+      groups.push(...newGroups);
+      return true;
+    }
+  }
+
+  // 尝试顺子
+  const suit = codeToSuit(firstCode);
+  const { value } = codeToSuitValue(firstCode);
+  if (value <= 7) {
+    const code2 = (firstCode + 1) as TileCode;
+    const code3 = (firstCode + 2) as TileCode;
+    if (codeToSuit(code2) === suit && codeToSuit(code3) === suit) {
+      const count2 = countMap.get(code2) || 0;
+      const count3 = countMap.get(code3) || 0;
+      if (count2 > 0 && count3 > 0) {
+        const mapCopy = new Map(countMap);
+        mapCopy.set(firstCode, count - 1);
+        mapCopy.set(code2, count2 - 1);
+        mapCopy.set(code3, count3 - 1);
+        if (mapCopy.get(firstCode) === 0) mapCopy.delete(firstCode);
+        if (mapCopy.get(code2) === 0) mapCopy.delete(code2);
+        if (mapCopy.get(code3) === 0) mapCopy.delete(code3);
+        const newGroups = [...groups, [firstCode, code2, code3] as TileCode[]];
+        if (splitMentsuCollect(mapCopy, newGroups)) {
+          groups.length = 0;
+          groups.push(...newGroups);
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -996,8 +1100,20 @@ export function getAvailableActions(
 
   // ===== 胡牌检查 =====
   {
+    // 自摸时，手牌已包含摸到的牌（drawnTile=tile），需要精确移除它再传给 checkHu
+    // 注意：不能用 hand.filter((_, i) => i < hand.length - 1)，因为 sortHand 后牌序已变
+    let handForHuCheck: TileCode[];
+    if (isSelfDraw) {
+      // 精确移除一张 tile（而非假设它在最后位置）
+      const idx = hand.indexOf(tile);
+      handForHuCheck = idx !== -1
+        ? [...hand.slice(0, idx), ...hand.slice(idx + 1)]
+        : hand.slice(0, hand.length - 1); // 极端 fallback
+    } else {
+      handForHuCheck = hand;
+    }
     const huResult = checkHu(
-      isSelfDraw ? hand.filter((_, i) => i < hand.length - 1) : hand,
+      handForHuCheck,
       player.melds,
       tile,
       player.queMen,

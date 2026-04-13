@@ -2296,3 +2296,425 @@ body {
   text-align: center;
   letter-spacing: 2px;
 }
+
+/* ============================================================
+   响应式布局 — 平板 & 手机适配
+   ============================================================ */
+
+/* ----- 平板竖屏 (<= 1024px) ----- */
+@media (max-width: 1024px) {
+  body {
+    overflow: auto;
+  }
+
+  .game-container {
+    overflow: auto;
+  }
+
+  .game-board {
+    transform: none !important;
+    height: auto !important;
+    min-height: 100vh;
+    padding: 8px;
+  }
+
+  .tile-normal {
+    width: 56px;
+    height: 78px;
+    border-width: 2px;
+    padding: 2px;
+  }
+
+  .tile-small {
+    width: 32px;
+    height: 44px;
+  }
+
+  .discard-pool .tile-small {
+    width: 26px;
+    height: 36px;
+  }
+
+  .tile-medium {
+    width: 44px;
+    height: 62px;
+  }
+
+  .start-screen h1 {
+    font-size: 3rem;
+  }
+
+  .start-screen h2 {
+    font-size: 1.5rem;
+  }
+
+  .game-info {
+    font-size: 0.8rem;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .wall-count-big {
+    font-size: 0.85rem;
+  }
+
+  .opponent-header {
+    font-size: 0.8rem;
+    gap: 4px;
+  }
+
+  .human-info-bar {
+    font-size: 0.85rem;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .action-bar {
+    gap: 8px;
+  }
+
+  .btn-action {
+    min-width: 60px;
+    padding: 8px 12px;
+    font-size: 0.85rem;
+  }
+
+  .game-over-card {
+    max-width: 90vw;
+    padding: 16px;
+    max-height: 85vh;
+    overflow-y: auto;
+  }
+
+  .hu-announce-container {
+    max-width: 90vw;
+    padding: 24px;
+  }
+
+  .hu-announce-title {
+    font-size: 2rem;
+  }
+
+  .debug-panel {
+    font-size: 0.75rem;
+    padding: 6px 8px;
+  }
+}
+
+/* ----- 手机竖屏 (<= 600px) ----- */
+@media (max-width: 600px) {
+  .game-board {
+    padding: 4px;
+    gap: 2px;
+  }
+
+  .tile-normal {
+    width: 40px;
+    height: 56px;
+    border-width: 1.5px;
+    border-radius: 4px;
+    padding: 1px;
+  }
+
+  .tile-small {
+    width: 24px;
+    height: 34px;
+    border-width: 1px;
+    border-radius: 3px;
+  }
+
+  .discard-pool .tile-small {
+    width: 20px;
+    height: 28px;
+  }
+
+  .tile-medium {
+    width: 34px;
+    height: 48px;
+    border-width: 1.5px;
+  }
+
+  .tile-back.tile-small {
+    width: 24px;
+    height: 34px;
+  }
+
+  .start-screen h1 {
+    font-size: 2.2rem;
+  }
+
+  .start-screen h2 {
+    font-size: 1.2rem;
+  }
+
+  .subtitle {
+    font-size: 0.95rem;
+  }
+
+  .btn-start {
+    font-size: 1.2rem;
+    padding: 12px 30px;
+    min-width: 160px;
+  }
+
+  /* 中间区域紧凑 */
+  .center-area {
+    padding: 4px;
+  }
+
+  .game-info {
+    font-size: 0.7rem;
+    gap: 4px;
+    padding: 4px 6px;
+  }
+
+  .wall-count-big {
+    font-size: 0.75rem;
+  }
+
+  .wall-number {
+    font-size: 1rem;
+  }
+
+  /* 对手信息精简 */
+  .opponent-header {
+    font-size: 0.7rem;
+    gap: 3px;
+    padding: 2px 6px;
+  }
+
+  .opponent-hand-row {
+    gap: 1px;
+  }
+
+  .opponent-hand-row .tile-back {
+    width: 20px;
+    height: 28px;
+  }
+
+  /* 侧面玩家紧凑 */
+  .side-hand-left .tile,
+  .side-hand-right .tile {
+    margin: -10px 0;
+  }
+
+  /* 真人底部区域 */
+  .human-info-bar {
+    font-size: 0.75rem;
+    gap: 4px;
+    padding: 4px 8px;
+  }
+
+  .hand-area {
+    gap: 2px;
+    padding: 2px 4px;
+  }
+
+  .hand-drawn-gap {
+    width: 8px;
+  }
+
+  .meld-area {
+    gap: 4px;
+  }
+
+  .meld-group {
+    gap: 1px;
+  }
+
+  /* 操作按钮 */
+  .action-bar {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .btn-action {
+    min-width: 50px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    border-radius: 8px;
+  }
+
+  .btn-action-icon {
+    font-size: 1rem;
+  }
+
+  /* 出牌池紧凑 */
+  .discard-pool {
+    gap: 2px;
+    padding: 4px;
+  }
+
+  .pool-row {
+    gap: 1px;
+  }
+
+  .pool-col {
+    gap: 1px;
+  }
+
+  /* 聊天气泡 */
+  .chat-bubble {
+    font-size: 0.75rem;
+    padding: 4px 8px;
+    max-width: 120px;
+  }
+
+  /* 骰子 */
+  .dice3d-scene {
+    width: 50px;
+    height: 50px;
+  }
+
+  .dice3d-title {
+    font-size: 1.2rem;
+  }
+
+  .dice-result-info {
+    font-size: 0.85rem;
+  }
+
+  .btn-dice-confirm {
+    font-size: 0.9rem;
+    padding: 8px 20px;
+  }
+
+  /* 胡牌公告 */
+  .hu-announce-container {
+    max-width: 95vw;
+    padding: 16px;
+  }
+
+  .hu-announce-title {
+    font-size: 1.5rem;
+  }
+
+  .hu-announce-name {
+    font-size: 1.2rem;
+  }
+
+  .hu-announce-tile img {
+    max-height: 60px;
+  }
+
+  .hu-announce-fan-num {
+    font-size: 2rem;
+  }
+
+  /* 结算面板 */
+  .game-over-card {
+    max-width: 95vw;
+    padding: 12px;
+    max-height: 90vh;
+    overflow-y: auto;
+    font-size: 0.85rem;
+  }
+
+  .game-over-card h2 {
+    font-size: 1.2rem;
+  }
+
+  .score-row {
+    font-size: 0.8rem;
+    padding: 4px 8px;
+  }
+
+  .hu-detail-row {
+    padding: 6px;
+  }
+
+  .gang-settle-row {
+    font-size: 0.8rem;
+  }
+
+  /* 调试面板 */
+  .debug-panel {
+    font-size: 0.65rem;
+    padding: 4px 6px;
+    max-width: 150px;
+  }
+
+  /* 发牌动画 */
+  .dealing-card h3 {
+    font-size: 1.1rem;
+  }
+
+  .dealing-player-label {
+    font-size: 0.75rem;
+  }
+}
+
+/* ----- 超小屏幕 (<= 400px) ----- */
+@media (max-width: 400px) {
+  .tile-normal {
+    width: 32px;
+    height: 45px;
+    border-width: 1px;
+    border-radius: 3px;
+  }
+
+  .tile-small {
+    width: 20px;
+    height: 28px;
+  }
+
+  .discard-pool .tile-small {
+    width: 16px;
+    height: 22px;
+  }
+
+  .tile-medium {
+    width: 28px;
+    height: 40px;
+  }
+
+  .opponent-hand-row .tile-back {
+    width: 16px;
+    height: 22px;
+  }
+
+  .btn-start {
+    font-size: 1rem;
+    padding: 10px 24px;
+    min-width: 140px;
+  }
+
+  .game-info {
+    font-size: 0.6rem;
+  }
+}
+
+/* ----- 横屏优化 ----- */
+@media (max-height: 500px) and (orientation: landscape) {
+  .game-board {
+    padding: 2px;
+  }
+
+  .tile-normal {
+    width: 44px;
+    height: 62px;
+  }
+
+  .tile-small {
+    width: 26px;
+    height: 36px;
+  }
+
+  .opponent-hand-row .tile-back {
+    width: 22px;
+    height: 30px;
+  }
+
+  .human-info-bar {
+    padding: 2px 8px;
+    font-size: 0.75rem;
+  }
+
+  .action-bar {
+    padding: 4px;
+  }
+
+  .game-over-card {
+    max-height: 95vh;
+  }
+}

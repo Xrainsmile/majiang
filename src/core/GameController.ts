@@ -96,6 +96,9 @@ export class GameController {
   /** 日志开关 */
   private enableLog: boolean = true;
 
+  /** 全 AI 模式：P0 也由 AI 驱动（回归测试用） */
+  private fullAIMode: boolean = false;
+
   /** PRNG 实例（每局创建新的，保证可复现） */
   private rng: PRNG;
 
@@ -154,6 +157,24 @@ export class GameController {
   /** 配置 AI 个性（公开接口，供 URL 参数调试系统调用） */
   configureAI(assignments: AIPersonalityType[]): void {
     this.initAIEngines(assignments);
+  }
+
+  /**
+   * 启用全 AI 模式：P0 也由 AI 驱动（回归测试/模拟用）
+   * 开启后 startNewRound 会将 P0 也设为 AI 角色，并为其创建 AI 引擎
+   */
+  setFullAIMode(enabled: boolean = true): void {
+    this.fullAIMode = enabled;
+    if (enabled && !this.aiEngines.has(0)) {
+      // 为 P0 也创建一个平衡型 AI
+      this.aiEngines.set(0, new AIEngine(AI_PERSONALITIES['balanced']));
+    }
+  }
+
+  /** 判断指定玩家是否由 AI 驱动（考虑 fullAIMode） */
+  private isPlayerAI(playerIndex: number): boolean {
+    if (this.fullAIMode) return true;
+    return this.state.players[playerIndex].role === PlayerRole.AI;
   }
 
   /** 游戏日志输出 */
@@ -452,7 +473,7 @@ export class GameController {
 
       if (selfActions.length > 0) {
         this.log('自摸检查', `P${playerIndex} 可选操作: ${selfActions.map(a => a.type).join(',')}`);
-        if (player.role === PlayerRole.Human) {
+        if (!this.isPlayerAI(playerIndex)) {
           // 真人玩家：等待操作
           this.pendingActions = [...selfActions, { type: ActionType.Pass }];
           this.waitingForHuman = true;
@@ -488,7 +509,7 @@ export class GameController {
     }
 
     // 出牌
-    if (player.role === PlayerRole.Human) {
+    if (!this.isPlayerAI(playerIndex)) {
       // 更新听牌信息给 UI
       this.updateTingInfo(player);
       this.log('出牌', `等待人类P${playerIndex}出牌`);
@@ -577,7 +598,7 @@ export class GameController {
     if (huCandidates.length > 0) {
       // 处理第一个可以胡的玩家（按座次优先）
       const first = huCandidates[0];
-      if (this.state.players[first.playerIndex].role === PlayerRole.Human) {
+      if (!this.isPlayerAI(first.playerIndex)) {
         this.pendingActions = [...first.actions, { type: ActionType.Pass }];
         this.waitingForHuman = true;
         this.pendingContext = { isSelfDraw: false, fromPlayer };
@@ -609,7 +630,7 @@ export class GameController {
 
     if (gangPengCandidates.length > 0) {
       const first = gangPengCandidates[0];
-      if (this.state.players[first.playerIndex].role === PlayerRole.Human) {
+      if (!this.isPlayerAI(first.playerIndex)) {
         this.pendingActions = [...first.actions, { type: ActionType.Pass }];
         this.waitingForHuman = true;
         this.pendingContext = { isSelfDraw: false, fromPlayer };
@@ -673,7 +694,27 @@ export class GameController {
       isSelfDraw
     );
 
-    if (!huResult.canHu) return;
+    if (!huResult.canHu) {
+      // 安全回退：checkHu 不通过时不能 bare return（会导致游戏卡死）
+      // 可能是 getAvailableActions 与 executeHu 手牌处理不一致导致
+      this.log('胡牌', `⚠ checkHu 不通过，跳过胡牌继续游戏`);
+      if (isSelfDraw) {
+        // 自摸路径：回到正常出牌流程
+        this.state.currentPlayerIndex = playerIndex;
+        if (!this.isPlayerAI(playerIndex)) {
+          this.updateTingInfo(player);
+        } else {
+          this.scheduleAI(() => {
+            const decision = this.getAI(playerIndex).getBestDiscard(player, this.state);
+            this.executeDiscard(playerIndex, decision.tile!);
+          }, 'think');
+        }
+      } else {
+        // 点炮路径：继续下家
+        this.afterDiscardCheck();
+      }
+      return;
+    }
 
     // 点炮胡：从出牌者 discards 和牌池中移除被胡的牌
     if (!isSelfDraw && fromPlayer !== undefined) {
@@ -787,7 +828,7 @@ export class GameController {
     // 碰后需要出牌
     this.state.currentPlayerIndex = playerIndex;
 
-    if (player.role === PlayerRole.Human) {
+    if (!this.isPlayerAI(playerIndex)) {
       this.updateTingInfo(player);
       // 等真人出牌
     } else {
@@ -875,7 +916,7 @@ export class GameController {
       // 检查杠后自摸
       const selfActions = getAvailableActions(player, drawnTile, true, this.state);
       if (selfActions.length > 0) {
-        if (player.role === PlayerRole.Human) {
+        if (!this.isPlayerAI(playerIndex)) {
           this.pendingActions = [...selfActions, { type: ActionType.Pass }];
           this.waitingForHuman = true;
           this.pendingContext = { isSelfDraw: true };
@@ -906,7 +947,7 @@ export class GameController {
 
       // 杠后出牌
       this.state.currentPlayerIndex = playerIndex;
-      if (player.role === PlayerRole.Human) {
+      if (!this.isPlayerAI(playerIndex)) {
         this.updateTingInfo(player);
       } else {
         this.scheduleAI(() => {

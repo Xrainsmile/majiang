@@ -112,8 +112,11 @@ describe('GameController', () => {
       startAndDeal(controller);
 
       const state = controller.getState();
-      if (state.currentPlayerIndex === 0 && state.phase === GamePhase.Playing) {
+      const pending = controller.getPendingActions();
+      // 仅当轮到真人(P0)、处于 Playing 阶段、无待决策操作时才测试出牌
+      if (state.currentPlayerIndex === 0 && state.phase === GamePhase.Playing && pending.length === 0) {
         const hand = controller.getHumanHand();
+        if (hand.length === 0) return; // 极端情况：手牌已空
         const tileToPlay = hand[0];
 
         controller.humanDiscard(tileToPlay);

@@ -161,6 +161,8 @@ export function useGame() {
   const baseScoresRef = useRef<number[]>([INITIAL_SCORE, INITIAL_SCORE, INITIAL_SCORE, INITIAL_SCORE]);
   /** URL 调试参数（只解析一次） */
   const debugParamsRef = useRef<DebugParams>(parseDebugParams());
+  /** 所有活跃的 setTimeout ID（组件卸载时统一清理，防止内存泄漏） */
+  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
   const [uiState, setUIState] = useState<GameUIState>({
     phase: GamePhase.Init,
@@ -244,6 +246,16 @@ export function useGame() {
     }));
   }, []);
 
+  // 安全的 setTimeout 包装：自动跟踪 ID，完成后自动移除
+  const safeTimeout = useCallback((fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      timersRef.current.delete(id);
+      fn();
+    }, ms);
+    timersRef.current.add(id);
+    return id;
+  }, []);
+
   // 添加事件日志
   const addLog = useCallback((msg: string) => {
     setUIState(prev => ({
@@ -259,14 +271,14 @@ export function useGame() {
       ...prev,
       chatBubbles: [...prev.chatBubbles.slice(-8), bubble],
     }));
-    // 3秒后移除
-    setTimeout(() => {
+    // 3秒后移除（使用 safeTimeout 防止泄漏）
+    safeTimeout(() => {
       setUIState(prev => ({
         ...prev,
         chatBubbles: prev.chatBubbles.filter(b => b !== bubble),
       }));
     }, 3000);
-  }, []);
+  }, [safeTimeout]);
 
   // 初始化控制器
   useEffect(() => {
@@ -315,7 +327,7 @@ export function useGame() {
               justDrawnTile: drawnTile,
             }));
             // 2秒后清除高亮（用闭包确保只清除当次的）
-            setTimeout(() => {
+            safeTimeout(() => {
               setUIState(prev => {
                 // justDrawnTile 没变化时才清除
                 if (prev.justDrawnTile === drawnTile) {
@@ -343,7 +355,7 @@ export function useGame() {
           }
           // 随机聊天（6%概率，且需要没人在说话）
           if (vc && shouldChat()) {
-            setTimeout(() => {
+            safeTimeout(() => {
               // 延迟后再次检查是否有人在说话
               if (!isAnySpeaking()) {
                 const chatText = speakRandomChat(vc);
@@ -405,7 +417,7 @@ export function useGame() {
             },
           }));
           // 5秒后自动关闭公告
-          setTimeout(() => {
+          safeTimeout(() => {
             setUIState(prev => ({
               ...prev,
               huAnnouncement: prev.huAnnouncement?.timestamp === huTimestamp ? null : prev.huAnnouncement,
@@ -415,7 +427,7 @@ export function useGame() {
           if (!isSelf && fromIdx !== undefined) {
             const vcFrom = voiceConfigsRef.current[fromIdx];
             if (vcFrom) {
-              setTimeout(() => {
+              safeTimeout(() => {
                 if (canSpeak(VoicePriority.Action)) {
                   const dpText = speakAction('dianpao', vcFrom);
                   if (dpText) addChatBubble(fromIdx, dpText);
@@ -448,7 +460,7 @@ export function useGame() {
             const ljIdx = ljCandidates[0]; // 只取第一个
             const vcL = voiceConfigsRef.current[ljIdx];
             if (vcL) {
-              setTimeout(() => {
+              safeTimeout(() => {
                 const ljText = speakAction('liuju', vcL);
                 if (ljText) addChatBubble(ljIdx, ljText);
               }, 300);
@@ -496,8 +508,15 @@ export function useGame() {
       }
     });
 
-    return () => { controllerRef.current = null; };
-  }, [syncState, addLog, addChatBubble]);
+    return () => {
+      controllerRef.current = null;
+      // 清理所有活跃的 timer，防止内存泄漏
+      for (const id of timersRef.current) {
+        clearTimeout(id);
+      }
+      timersRef.current.clear();
+    };
+  }, [syncState, addLog, addChatBubble, safeTimeout]);
 
   // ===== 操作接口 =====
 
