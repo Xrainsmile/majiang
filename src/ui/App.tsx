@@ -8,6 +8,7 @@ import { Sfx } from '../audio/sfx';
 import { Voice } from '../audio/voice';
 import type { MatchRecord } from '../storage/db';
 import { isOfflineReady, onOfflineReady } from '../pwa/register';
+import { loadVoiceChoice, saveVoiceChoice, type VoiceChoice } from '../audio/packs';
 import { GameController, loadProfile, type Speed, type UIState } from './controller';
 import { ReviewModal } from './ReviewModal';
 import { StatsModal } from './StatsModal';
@@ -47,6 +48,7 @@ export function App(): React.JSX.Element {
   const [level, setLevel] = useState<AILevel>('medium');
   const [speed, setSpeed] = useState<Speed>('normal');
   const [sound, setSound] = useState(true);
+  const [voiceChoice, setVoiceChoice] = useState<VoiceChoice>(() => loadVoiceChoice());
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1_000_000_000) + 1);
   const [round, setRound] = useState(1);
   const [dealer, setDealer] = useState(0);
@@ -64,10 +66,15 @@ export function App(): React.JSX.Element {
           level={level}
           sound={sound}
           speed={speed}
+          voiceChoice={voiceChoice}
           onMode={setModeId}
           onLevel={setLevel}
           onSound={setSound}
           onSpeed={setSpeed}
+          onVoice={(choice) => {
+            setVoiceChoice(choice);
+            saveVoiceChoice(choice);
+          }}
           onStart={() => {
             setSeed((s) => s + 1);
             setRound(1);
@@ -93,6 +100,7 @@ export function App(): React.JSX.Element {
         dealer={dealer}
         speed={speed}
         sound={sound}
+        voiceChoice={voiceChoice}
         onSpeed={setSpeed}
         onSound={setSound}
         onExit={() => setScreen('menu')}
@@ -112,10 +120,12 @@ interface MenuProps {
   level: AILevel;
   sound: boolean;
   speed: Speed;
+  voiceChoice: VoiceChoice;
   onMode: (id: string) => void;
   onLevel: (l: AILevel) => void;
   onSound: (v: boolean) => void;
   onSpeed: (s: Speed) => void;
+  onVoice: (choice: VoiceChoice) => void;
   onStart: () => void;
 }
 
@@ -183,6 +193,24 @@ function Menu(props: MenuProps): React.JSX.Element {
           </div>
         </div>
 
+        <div>
+          <div className='hint'>语音</div>
+          <div className='level-row'>
+            <button
+              className={`chip${props.voiceChoice === 'default' ? ' active' : ''}`}
+              onClick={() => props.onVoice('default')}
+            >
+              默认 · 军儿
+            </button>
+            <button
+              className={`chip${props.voiceChoice === 'random' ? ' active' : ''}`}
+              onClick={() => props.onVoice('random')}
+            >
+              随机 · 5 选 4
+            </button>
+          </div>
+        </div>
+
         <div className='footer-row'>
           <span className='hint'>
             {offlineReady ? '纯本地运行 · 已就绪（支持飞行模式离线）' : '纯本地运行 · 不联网 · 数据仅存本机'}
@@ -220,6 +248,7 @@ interface GameScreenProps {
   dealer: number;
   speed: Speed;
   sound: boolean;
+  voiceChoice: VoiceChoice;
   onSpeed: (s: Speed) => void;
   onSound: (v: boolean) => void;
   onExit: () => void;
@@ -234,6 +263,7 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
   const [ui, setUi] = useState<UIState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showReview, setShowReview] = useState(false);
+  const [seatVoices, setSeatVoices] = useState<readonly (string | null)[]>([]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -242,7 +272,10 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
     let scene: TableScene | null = null;
 
     const sfx = new Sfx();
-    const voice = new Voice();
+    const voice = new Voice({ choice: props.voiceChoice });
+    voice.onPack = (names) => {
+      if (!cancelled) setSeatVoices(names);
+    };
     sfxRef.current = sfx;
     voiceRef.current = voice;
 
@@ -282,6 +315,7 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
 
     return () => {
       cancelled = true;
+      voice.enabled = false;
       ai?.dispose();
       controllerRef.current?.dispose();
       controllerRef.current = null;
@@ -309,6 +343,7 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
         <div className='topbar'>
           <div className='pill'>
             {props.cfg.name} · 第 {props.round} 局 · 豆 {ui?.profile.beans ?? loadProfile().beans}
+            {seatVoices.length > 0 && new Set(seatVoices.filter(Boolean)).size === 1 ? ` · ${seatVoices[0]}` : ''}
           </div>
           <div className='topbar-btns'>
             <button className='btn ghost' onClick={() => props.onSpeed(NEXT_SPEED[props.speed])}>
@@ -327,6 +362,9 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
         {ui?.seats.map((s, seat) => (
           <div key={seat} className={`seat-plate ${SEAT_POS[seat]}${s.acting ? ' acting' : ''}`}>
             <span className='name'>{s.label}</span>
+            {new Set(seatVoices.filter(Boolean)).size > 1 && seatVoices[seat] ? (
+              <span className='tag voice'>{seatVoices[seat]}</span>
+            ) : null}
             {s.isDealer ? <span className='tag dealer'>庄</span> : null}
             {s.dingque >= 0 ? (
               <span className={`tag dq ${SUIT_CLASS[suits[s.dingque] ?? ''] ?? ''}`}>缺{SUIT_NAME[suits[s.dingque] ?? ''] ?? ''}</span>

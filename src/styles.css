@@ -519,9 +519,9 @@ body,
   line-height: 17px;
 }
 
-.seat-plate .tag.dealer {
-  background: var(--gold);
-  color: #2b1c05;
+.seat-plate .tag.voice {
+  background: rgba(232, 195, 106, 0.18);
+  color: #f0d48a;
 }
 
 .seat-plate .tag.won {
