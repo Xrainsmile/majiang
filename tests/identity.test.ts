@@ -130,7 +130,9 @@ describe('身份', () => {
     expect(assessIdentity(loveGang).style).toBe('爱杠');
 
     const pongs: Action[] = [
+      { type: 'discard', seat: 1, tile: 1 },
       { type: 'pong', seat: 0 },
+      { type: 'discard', seat: 2, tile: 2 },
       { type: 'pong', seat: 0 },
     ];
     const lovePong = games(5, () => ({ actionLog: pongs, won: false, fanItems: [] }));
@@ -151,6 +153,27 @@ describe('身份', () => {
     }));
     const view = assessIdentity(rows);
     expect(view.tips[0]).toBe('最近 5 局点了 4 次炮。没听牌时，先打定缺和单张。');
+  });
+
+  it('同轮有人胡时算点炮，没成立的碰、明杠和被抢的补杠不计', () => {
+    const actions: Action[] = [
+      { type: 'discard', seat: 0, tile: 1 },
+      { type: 'pong', seat: 1 },
+      { type: 'ron', seat: 2 },
+      { type: 'discard', seat: 1, tile: 8 },
+      { type: 'pong', seat: 0 },
+      { type: 'ming_gang', seat: 0 },
+      { type: 'ron', seat: 2 },
+      { type: 'bu_gang', seat: 0, kind: 4 },
+      { type: 'pass', seat: 1 },
+      { type: 'ron', seat: 3 },
+      { type: 'discard', seat: 2, tile: 9 },
+      { type: 'pong', seat: 0 },
+    ];
+    const rows = games(5, () => ({ actionLog: actions, won: false, delta: 0, modeId: 'sichuan72' }));
+    const view = assessIdentity(rows);
+    expect(view.tips[0]).toBe('最近 5 局点了 5 次炮。没听牌时，先打定缺和单张。');
+    expect(view.style).toBe('牌路杂');
   });
 
   it('108 定缺一门过线且亏钱时给定缺建议，72 张不给', () => {

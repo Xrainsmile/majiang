@@ -52,37 +52,56 @@ function hasFan(record: MatchRecord, name: string): boolean {
   return record.fanItems.some((item) => item === name || item.startsWith(`${name} `));
 }
 
-function countActions(record: MatchRecord, types: readonly Action['type'][]): number {
-  let count = 0;
-  for (const action of record.actionLog) {
-    if (action.seat === 0 && types.includes(action.type)) count += 1;
-  }
-  return count;
+const CLAIM_RESPONSE = new Set<Action['type']>(['pass', 'ron', 'pong', 'ming_gang']);
+
+interface ActionTally {
+  readonly dealIn: number;
+  readonly pong: number;
+  readonly gang: number;
 }
 
-function countDealIn(actions: readonly Action[]): number {
-  let pending = false;
-  let counted = false;
-  let count = 0;
-  for (const action of actions) {
-    if (action.type === 'discard' && action.seat === 0) {
-      pending = true;
-      counted = false;
-      continue;
-    }
-    if (!pending) continue;
-    if (action.type === 'pass') continue;
-    if (action.type === 'ron' && action.seat !== 0) {
-      if (!counted) {
-        count += 1;
-        counted = true;
+/**
+ * 胡优先于碰和明杠。同一轮应答里有别人胡时，记 1 次点炮（仅自己打出的那张），
+ * 这轮声明的碰和明杠不成立。补杠后紧跟别人胡是抢杠，这手补杠不成立。
+ */
+function tallyActions(actions: readonly Action[]): ActionTally {
+  let dealIn = 0;
+  let pong = 0;
+  let gang = 0;
+  let index = 0;
+  while (index < actions.length) {
+    const action = actions[index];
+    if (action.type === 'discard') {
+      const responses: Action[] = [];
+      index += 1;
+      while (index < actions.length && CLAIM_RESPONSE.has(actions[index].type)) {
+        responses.push(actions[index]);
+        index += 1;
+      }
+      const hu = responses.some((item) => item.type === 'ron' && item.seat !== action.seat);
+      if (action.seat === 0 && hu) dealIn += 1;
+      if (!hu) {
+        for (const item of responses) {
+          if (item.seat !== 0) continue;
+          if (item.type === 'pong') pong += 1;
+          if (item.type === 'ming_gang') gang += 1;
+        }
       }
       continue;
     }
-    pending = false;
-    counted = false;
+    if (action.seat === 0 && action.type === 'an_gang') gang += 1;
+    if (action.seat === 0 && action.type === 'bu_gang') {
+      let robbed = false;
+      for (let look = index + 1; look < actions.length; look += 1) {
+        const next = actions[look];
+        if (next.type !== 'pass' && next.type !== 'ron') break;
+        if (next.type === 'ron' && next.seat !== 0) robbed = true;
+      }
+      if (!robbed) gang += 1;
+    }
+    index += 1;
   }
-  return count;
+  return { dealIn, pong, gang };
 }
 
 function isHard(level: string): boolean {
@@ -105,9 +124,10 @@ function assessStyle(rows: readonly MatchRecord[]): StyleName {
   if (seven >= 2 && seven * 2 >= wins.length) return '做七对';
   const pung = wins.filter((row) => hasFan(row, '对对胡') || hasFan(row, '将对') || hasFan(row, '金钩钓')).length;
   if (pung >= 2 && pung * 2 >= wins.length) return '做对对';
-  const gangs = rows.reduce((sum, row) => sum + countActions(row, ['an_gang', 'ming_gang', 'bu_gang']), 0);
+  const tallies = rows.map((row) => tallyActions(row.actionLog));
+  const gangs = tallies.reduce((sum, tally) => sum + tally.gang, 0);
   if (gangs >= rows.length) return '爱杠';
-  const pongs = rows.reduce((sum, row) => sum + countActions(row, ['pong']), 0);
+  const pongs = tallies.reduce((sum, tally) => sum + tally.pong, 0);
   if (pongs >= rows.length * 2) return '爱碰';
   const zimo = wins.filter((row) => row.zimo).length;
   if (wins.length >= 3 && zimo * 10 >= wins.length * 7) return '多自摸';
@@ -158,8 +178,9 @@ function dingqueTip(rows: readonly MatchRecord[]): string | null {
 function assessTips(rows: readonly MatchRecord[], style: StyleName): readonly string[] {
   if (rows.length < MIN_GAMES) return ['再打满 5 局再看牌风。'];
   const wins = rows.filter((row) => row.won).length;
-  const dealIn = rows.reduce((sum, row) => sum + countDealIn(row.actionLog), 0);
-  const pongs = rows.reduce((sum, row) => sum + countActions(row, ['pong']), 0);
+  const tallies = rows.map((row) => tallyActions(row.actionLog));
+  const dealIn = tallies.reduce((sum, tally) => sum + tally.dealIn, 0);
+  const pongs = tallies.reduce((sum, tally) => sum + tally.pong, 0);
   const avg = roundMean(
     rows.reduce((sum, row) => sum + row.delta, 0),
     rows.length,
