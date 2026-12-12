@@ -424,7 +424,7 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
             <div className='ting-list'>
               {ui.ting.map((t) => (
                 <div className='ting-item' key={t.kind}>
-                  <span>{tileLabel(suits, t.kind)}</span>
+                  <span className='ting-tile'>{tileLabel(suits, t.kind)}</span>
                   <span className='left'>剩 {t.remaining}</span>
                   <span className='fan'>
                     {t.fan.items.map((i) => i.name).join('+')} {t.fan.fan}番

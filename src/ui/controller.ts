@@ -58,9 +58,9 @@ const PROFILE_KEY = 'sichuan-mahjong:profile:v1';
 const START_BEANS = 10_000;
 const REFILL_BEANS = 10_000;
 
-/** 出牌速度：控制 AI 思考节奏与动作停顿倍率 */
+/** 出牌速度：控制 AI 思考节奏与动作停顿倍率。快速按原 0.25 再慢 30%，正常速按原 1.0 再慢 20% */
 export type Speed = 'fast' | 'normal' | 'slow';
-const SPEED_SCALE: Record<Speed, number> = { fast: 0.25, normal: 1.0, slow: 1.65 };
+const SPEED_SCALE: Record<Speed, number> = { fast: 0.325, normal: 1.2, slow: 1.65 };
 
 export interface ThinkContext {
   readonly speed: Speed;
@@ -119,13 +119,14 @@ export function computeThinkDelayMs(ctx: ThinkContext): number {
 export function computePostActionDelayMs(speed: Speed, actionType: Action['type']): number {
   if (
     actionType === 'pong' ||
-    actionType === 'ming_gang' ||
-    actionType === 'an_gang' ||
-    actionType === 'bu_gang' ||
     actionType === 'zimo' ||
     actionType === 'ron'
   ) {
     return Math.round(720 * SPEED_SCALE[speed]);
+  }
+  // 杠：先「杠」再停一拍报刮风/下雨，留够两句说完
+  if (actionType === 'ming_gang' || actionType === 'an_gang' || actionType === 'bu_gang') {
+    return Math.round(1600 * SPEED_SCALE[speed]);
   }
   return 0;
 }
@@ -228,6 +229,7 @@ export class GameController {
     }
     this.pauseResolve?.();
     this.pauseResolve = null;
+    this.voice.cancel();
     this.scene.onTileTap = null;
     this.scene.onTileSwipe = null;
     this.scene.onTileHold = null;
@@ -520,11 +522,16 @@ export class GameController {
         this.lastDiscard = null;
         break;
       case 'ming_gang':
-      case 'an_gang':
       case 'bu_gang':
         this.sfx.gang();
-        this.showBanner(e.t === 'an_gang' ? '下雨' : '刮风');
-        this.voice.speak(e.t === 'an_gang' ? 'xiayu' : 'guafeng', { seat: e.seat });
+        this.showBanner('刮风');
+        this.voice.announceKong('刮风', e.seat);
+        this.lastDiscard = null;
+        break;
+      case 'an_gang':
+        this.sfx.gang();
+        this.showBanner('下雨');
+        this.voice.announceKong('下雨', e.seat);
         this.lastDiscard = null;
         break;
       case 'hu':

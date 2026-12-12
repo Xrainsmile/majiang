@@ -344,6 +344,59 @@ describe('牌局控制器（不依赖浏览器）', () => {
     h2.c.dispose();
   });
 
+  it('三张可同时碰和杠；碰后当轮能补杠，手里四张仍能暗杠', async () => {
+    const h = harness(SICHUAN_72, 31);
+    const hand0 = [
+      inst(0, 0), inst(0, 1), inst(0, 2),
+      inst(1, 0), inst(1, 1), inst(1, 2), inst(1, 3),
+      inst(2, 0), inst(3, 0), inst(4, 0), inst(5, 0), inst(6, 0), inst(8, 0),
+    ];
+    const hand1 = [
+      inst(0, 3),
+      inst(7, 0), inst(7, 1), inst(9, 0), inst(9, 1), inst(11, 0), inst(11, 1),
+      inst(13, 0), inst(13, 1), inst(15, 0), inst(15, 1), inst(17, 0), inst(17, 1),
+    ];
+    h.c.game.debugSetup({
+      hands: [hand0, hand1, [], []],
+      wall: Array.from({ length: 12 }, (_, i) => inst(10 + (i % 6), 2 + Math.floor(i / 6))),
+      dealer: 1,
+      firstTurn: false,
+    });
+    const tile = hand1[0];
+    h.c.game.apply({ type: 'discard', seat: 1, tile });
+    h.c.start();
+    await wait(30);
+    const claim = h.states.at(-1)!;
+    expect(claim.actions.map((a) => a.type)).toEqual(expect.arrayContaining(['pong', 'ming_gang', 'pass']));
+    h.c.act('pong');
+    await wait(30);
+    const turn = h.states.at(-1)!;
+    expect(turn.actions.some((a) => a.type === 'bu_gang' && a.kind === 0)).toBe(true);
+    expect(turn.actions.some((a) => a.type === 'an_gang' && a.kind === 1)).toBe(true);
+    h.c.act('an_gang', 1);
+    await wait(30);
+    expect(h.c.game.players[0].melds.some((m) => m.type === 'an_gang' && m.kind === 1)).toBe(true);
+    h.c.dispose();
+  });
+
+  it('摸进的牌渲染在最右侧', async () => {
+    const h = harness(SICHUAN_72, 32);
+    const hand0 = [0, 2, 4, 6, 8, 10, 12, 14, 16, 3, 5, 7, 9].map((k) => inst(k, 0));
+    const drawn = inst(1, 0);
+    h.c.game.debugSetup({
+      hands: [hand0, [], [], []],
+      wall: [drawn, inst(11, 1), inst(13, 1), inst(15, 1)],
+      dealer: 0,
+      firstTurn: false,
+    });
+    h.c.start();
+    await wait(20);
+    const shown = h.renders.at(-1)!.seats[0].hand;
+    expect(shown.at(-1)).toBe(drawn);
+    expect(h.renders.at(-1)!.seat0HasDrawn).toBe(true);
+    h.c.dispose();
+  });
+
   it('碰牌后末打牌标记被清空：lastDiscardTile 为 null', async () => {
     const h = harness(SICHUAN_72, 303);
     h.c.start();
@@ -397,6 +450,7 @@ describe('牌局控制器（不依赖浏览器）', () => {
     expect(firstPass).toBeGreaterThan(repeatPass);
 
     expect(computePostActionDelayMs('normal', 'pong')).toBeGreaterThan(500);
+    expect(computePostActionDelayMs('normal', 'ming_gang')).toBeGreaterThan(computePostActionDelayMs('normal', 'pong'));
     expect(computePostActionDelayMs('normal', 'discard')).toBe(0);
   });
 });

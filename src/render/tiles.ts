@@ -1,5 +1,6 @@
 import { CanvasSource, Texture } from 'pixi.js';
 import { RANKS, type SuitName } from '../engine/tiles';
+import { faceSvgUrl } from './faceAssets';
 import {
   TILE_H,
   TILE_SHADOW_PAD,
@@ -8,6 +9,7 @@ import {
   drawBack,
   drawDim,
   drawFace,
+  drawFaceBase,
   drawGlow,
   drawShadow,
   drawSide,
@@ -56,13 +58,47 @@ function textureOf(canvas: HTMLCanvasElement, resolution: number): Texture {
   return new Texture({ source });
 }
 
-/** 生成全部牌面纹理（程序化绘制，零外部素材） */
-export function buildTileAtlas(suits: readonly SuitName[], resolution = 2): TileAtlas {
+/** 矢量花纹贴到象牙底上时留出的边，避免盖住圆角 */
+const FACE_INSET = 3;
+
+function loadSvg(url: string): Promise<HTMLImageElement> {
+  const img = new Image();
+  const ready = new Promise<HTMLImageElement>((resolve, reject) => {
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`牌面加载失败 ${url}`));
+  });
+  img.src = url;
+  return ready;
+}
+
+/**
+ * 生成全部牌面纹理。
+ * 花纹来自 CC0 矢量牌面，按 resolution 光栅化后画在象牙底上；加载失败时退回程序绘制。
+ */
+export async function buildTileAtlas(suits: readonly SuitName[], resolution = 2): Promise<TileAtlas> {
+  const urls = suits.map((suit) => Array.from({ length: RANKS }, (_, rank) => faceSvgUrl(suit, rank)));
+  const loaded = await Promise.all(
+    urls.flat().map(async (url) => {
+      try {
+        return [url, await loadSvg(url)] as const;
+      } catch (err) {
+        console.warn(err);
+        return [url, null] as const;
+      }
+    }),
+  );
+  const byUrl = new Map(loaded);
   const faces = new Map<string, Texture>();
   for (let s = 0; s < suits.length; s += 1) {
     for (let r = 0; r < RANKS; r += 1) {
       const { canvas, ctx } = makeCanvas(TILE_W, TILE_H, resolution);
-      drawFace(ctx, suits[s], r);
+      const img = byUrl.get(urls[s][r]);
+      if (img) {
+        drawFaceBase(ctx);
+        ctx.drawImage(img, FACE_INSET, FACE_INSET, TILE_W - FACE_INSET * 2, TILE_H - FACE_INSET * 2);
+      } else {
+        drawFace(ctx, suits[s], r);
+      }
       faces.set(`${s}_${r}`, textureOf(canvas, resolution));
     }
   }
@@ -79,24 +115,30 @@ export function buildTileAtlas(suits: readonly SuitName[], resolution = 2): Tile
   const glowCanvas = makeCanvas(padW, padH, resolution);
   drawGlow(glowCanvas.ctx);
 
-  return {
+  const back = textureOf(backCanvas.canvas, resolution);
+  const side = textureOf(sideCanvas.canvas, resolution);
+  const dim = textureOf(dimCanvas.canvas, resolution);
+  const shadow = textureOf(shadowCanvas.canvas, resolution);
+  const glow = textureOf(glowCanvas.canvas, resolution);
+  const atlas: TileAtlas = {
     resolution,
     faces,
-    back: textureOf(backCanvas.canvas, resolution),
-    side: textureOf(sideCanvas.canvas, resolution),
-    dim: textureOf(dimCanvas.canvas, resolution),
-    shadow: textureOf(shadowCanvas.canvas, resolution),
-    glow: textureOf(glowCanvas.canvas, resolution),
+    back,
+    side,
+    dim,
+    shadow,
+    glow,
     pad: TILE_SHADOW_PAD,
     destroy(): void {
       for (const t of faces.values()) t.destroy(true);
-      this.back.destroy(true);
-      this.side.destroy(true);
-      this.dim.destroy(true);
-      this.shadow.destroy(true);
-      this.glow.destroy(true);
+      back.destroy(true);
+      side.destroy(true);
+      dim.destroy(true);
+      shadow.destroy(true);
+      glow.destroy(true);
     },
   };
+  return atlas;
 }
 
 export function faceKey(suit: number, rank: number): string {

@@ -63,6 +63,23 @@ export class Voice {
     else this.speakTextNow(text);
   }
 
+  /** 刮风/下雨：先说「杠」，停一拍，再播「刮风」或「下雨」 */
+  announceKong(name: '刮风' | '下雨', seat = 0): void {
+    this.speakTextNow('杠');
+    const gen = this.generation;
+    const id = name === '下雨' ? 'xiayu' : 'guafeng';
+    this.pending = this.pending.then(async () => {
+      if (gen !== this.generation || !this.on) return;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (gen !== this.generation || !this.on) return;
+      this.speak(id, { interrupt: false, seat });
+    });
+  }
+
+  cancel(): void {
+    this.halt();
+  }
+
   speak(id: string, opts: SpeakOpts = {}): void {
     const clip = clipById(id);
     if (!clip) return;

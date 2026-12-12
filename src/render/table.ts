@@ -103,7 +103,7 @@ export class TableScene {
       preference: 'webgl',
     });
     host.appendChild(this.app.canvas);
-    this.atlas = buildTileAtlas(suits, Math.max(2, dpr));
+    this.atlas = await buildTileAtlas(suits, Math.max(2, dpr));
 
     this.wallText = new Text({ text: '', style: { fill: '#f6f1e4', fontSize: 24, fontWeight: '700' } });
     this.wallText.anchor.set(0.5);
