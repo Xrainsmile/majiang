@@ -8,7 +8,7 @@ import type { FanResult } from '../engine/fan';
 import type { TableScene, TableState, SeatView } from '../render/table';
 import type { Sfx } from '../audio/sfx';
 import type { Voice } from '../audio/voice';
-import { recordFromGame, saveMatch, saveProfileAsync } from '../storage/db';
+import { recordFromGame, saveMatch, saveProfileAsync, type MatchRecord } from '../storage/db';
 
 export interface TingInfo {
   readonly kind: number;
@@ -44,6 +44,8 @@ export interface UIState {
   /** 累计战绩（localStorage） */
   readonly profile: Profile;
   readonly round: number;
+  /** 刚结束的这一局。未结算时为 null。身份用它和牌谱库计算段位变化，不等待落库。 */
+  readonly lastRecord: MatchRecord | null;
 }
 
 export interface Profile {
@@ -182,6 +184,7 @@ export class GameController {
   private processed = 0;
   private settled = false;
   private profile: Profile = loadProfile();
+  private lastRecord: MatchRecord | null = null;
   private useWorker: boolean;
   private readonly workerClient: {
     decide: (snapshot: ReturnType<Game['toSnapshot']>, seat: number, level: AILevel) => Promise<{ action: Action }>;
@@ -570,9 +573,10 @@ export class GameController {
     const beans = Math.max(0, this.profile.beans + delta);
     const wins = this.profile.wins + (this.game.players[0].won ? 1 : 0);
     this.profile = { beans, games: this.profile.games + 1, wins };
+    this.lastRecord = recordFromGame(this.game, this.level);
     saveProfile(this.profile);
     // 牌谱与战绩异步落库（IndexedDB 不可用时自动降级为内存 + localStorage），不阻塞结算面板
-    void saveMatch(recordFromGame(this.game, this.level));
+    void saveMatch(this.lastRecord);
     void saveProfileAsync(this.profile);
   }
 
@@ -712,6 +716,7 @@ export class GameController {
       })),
       profile: this.profile,
       round: this.round,
+      lastRecord: this.lastRecord,
     };
   }
 }

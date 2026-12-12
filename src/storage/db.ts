@@ -431,3 +431,78 @@ export async function saveProfileAsync(p: Profile): Promise<void> {
   writeLocalProfile(value);
   await withBackend((backend) => backend.setMeta(PROFILE_META_KEY, value));
 }
+
+export interface PlayerId {
+  readonly id: string;
+  readonly createdAt: number;
+}
+
+export const PLAYER_STORAGE_KEY = 'sichuan-mahjong:player:v1';
+const PLAYER_META_KEY = 'player';
+
+let sessionPlayer: PlayerId | null = null;
+
+function isPlayerId(value: unknown): value is PlayerId {
+  if (typeof value !== 'object' || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.id === 'string' && row.id.length > 0 && typeof row.createdAt === 'number' && Number.isFinite(row.createdAt);
+}
+
+function readLocalPlayer(): PlayerId | null {
+  const ls = localStore();
+  if (!ls) return null;
+  try {
+    const raw = ls.getItem(PLAYER_STORAGE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return isPlayerId(parsed) ? { id: parsed.id, createdAt: parsed.createdAt } : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalPlayer(player: PlayerId): void {
+  const ls = localStore();
+  if (!ls) return;
+  try {
+    ls.setItem(PLAYER_STORAGE_KEY, JSON.stringify({ id: player.id, createdAt: player.createdAt }));
+  } catch {
+    // 忽略写入失败
+  }
+}
+
+function newPlayerId(): PlayerId {
+  const cryptoRef = globalThis.crypto;
+  const id = cryptoRef && typeof cryptoRef.randomUUID === 'function'
+    ? cryptoRef.randomUUID()
+    : `p${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return { id, createdAt: Date.now() };
+}
+
+/** 两份都有：留 createdAt 更早的。时间相同：留 localStorage。都没有：调用 create。 */
+export function pickPlayerId(meta: PlayerId | null, local: PlayerId | null, create: () => PlayerId): PlayerId {
+  if (meta && local) {
+    if (meta.createdAt !== local.createdAt) return meta.createdAt < local.createdAt ? meta : local;
+    return local;
+  }
+  return meta ?? local ?? create();
+}
+
+export function shortPlayerId(id: string): string {
+  return id.replace(/-/g, '').slice(-6).toUpperCase();
+}
+
+export async function loadOrCreatePlayerId(): Promise<PlayerId> {
+  try {
+    const fromMeta = await withBackend((backend) => backend.getMeta<unknown>(PLAYER_META_KEY)).catch(() => undefined);
+    const meta = isPlayerId(fromMeta) ? { id: fromMeta.id, createdAt: fromMeta.createdAt } : null;
+    const local = readLocalPlayer();
+    const picked = pickPlayerId(meta, local, () => sessionPlayer ?? newPlayerId());
+    writeLocalPlayer(picked);
+    await withBackend((backend) => backend.setMeta(PLAYER_META_KEY, { id: picked.id, createdAt: picked.createdAt }));
+    sessionPlayer = picked;
+    return picked;
+  } catch {
+    if (!sessionPlayer) sessionPlayer = newPlayerId();
+    return sessionPlayer;
+  }
+}

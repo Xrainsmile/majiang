@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AILevel } from '../ai/levels';
+import { assessIdentity, identityTitle } from '../player/identity';
 import {
   clearMatches,
   getStats,
   listMatches,
+  loadOrCreatePlayerId,
   loadProfileAsync,
   saveProfileAsync,
+  shortPlayerId,
   type MatchRecord,
   type ModeStats,
   type OverallStats,
@@ -55,6 +58,8 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
   const [stats, setStats] = useState<OverallStats | null>(null);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [shortId, setShortId] = useState('------');
+  const [identity, setIdentity] = useState(() => assessIdentity([]));
   const [confirmClear, setConfirmClear] = useState(false);
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
@@ -64,15 +69,23 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
     alive.current = true;
     void (async () => {
       try {
-        const [s, m, p] = await Promise.all([getStats(), listMatches(30), loadProfileAsync()]);
+        const [s, all, p, player] = await Promise.all([
+          getStats(),
+          listMatches(),
+          loadProfileAsync(),
+          loadOrCreatePlayerId(),
+        ]);
         if (!alive.current) return;
         setStats(s);
-        setMatches(m);
+        setMatches(all.slice(0, 30));
         setProfile(p);
+        setShortId(shortPlayerId(player.id));
+        setIdentity(assessIdentity(all));
         setError('');
       } catch (e) {
         if (!alive.current) return;
         setError(e instanceof Error ? e.message : String(e));
+        setIdentity(assessIdentity([]));
       } finally {
         if (alive.current) setLoading(false);
       }
@@ -117,6 +130,7 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
         const s = await getStats();
         if (!alive.current) return;
         setMatches([]);
+        setIdentity(assessIdentity([]));
         setStats(s);
         setError('');
       } catch (e) {
@@ -142,6 +156,16 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
 
         {loading ? <div className='review-loading'>正在读取本机战绩…</div> : null}
         {error ? <p className='hint'>读取失败：{error}</p> : null}
+
+        <div className='stats-section'>
+          <h3>{identityTitle(shortId, identity)}</h3>
+          <p className='hint'>{identity.rankLine}</p>
+          {identity.tips.map((tip) => (
+            <p className='hint' key={tip}>
+              {tip}
+            </p>
+          ))}
+        </div>
 
         <div className='stats-grid'>
           <div className='stat-card'>
