@@ -6,6 +6,7 @@ import {
   computeLayout,
   slotForHand,
   slotForMeld,
+  slotForMeldActual,
   slotForRiver,
   tileExtent,
   type Slot,
@@ -13,9 +14,10 @@ import {
 } from '../src/render/layout';
 import { TILE_H, TILE_W } from '../src/render/tileArt';
 
-/** iPad 常见逻辑分辨率 */
+/** 牌桌常见逻辑分辨率，含当前窗口 1024×686 */
 const SIZES: [number, number][] = [
   [1024, 768],
+  [1024, 686],
   [1180, 820],
   [1294, 657],
   [1366, 1024],
@@ -126,7 +128,45 @@ describe('牌桌布局', () => {
         }
       }
     });
+
+    it(`${w}x${h}：按实际张数放大的碰/杠不越界、不压手牌和弃牌河`, () => {
+      const L = computeLayout(w, h);
+      const patterns = [[3], [3, 3], [3, 3, 3], [4], [4, 4], [3, 3, 3, 3], [4, 4, 4, 4]];
+      for (const counts of patterns) {
+        const seats = [0, 1, 2, 3].map((seat) => {
+          const slots: Slot[] = [];
+          counts.forEach((n, g) => {
+            for (let t = 0; t < n; t += 1) slots.push(slotForMeldActual(L, seat, g, t, counts));
+          });
+          return slots;
+        });
+        for (let seat = 0; seat < 4; seat += 1) {
+          const mine = seats[seat];
+          for (let i = 1; i < mine.length; i += 1) expect(overlap(mine[i - 1], mine[i])).toBe(false);
+          for (const m of mine) {
+            expect(inside(m, w, h)).toBe(true);
+            for (let other = 0; other < 4; other += 1) {
+              const slots = allSlots(L, other);
+              for (const hd of slots.hand) expect(overlap(m, hd)).toBe(false);
+              for (const r of slots.river) expect(overlap(m, r)).toBe(false);
+              if (other !== seat) for (const om of seats[other]) expect(overlap(m, om)).toBe(false);
+            }
+          }
+        }
+      }
+    });
   }
+
+  it('三副碰比四杠和弃牌河都大', () => {
+    for (const [w, h] of [[1024, 768], [1024, 686]] as [number, number][]) {
+      const L = computeLayout(w, h);
+      const peng = slotForMeldActual(L, 1, 0, 0, [3, 3, 3]);
+      const full = slotForMeld(L, 1, 0, 0);
+      expect(peng.scale).toBeGreaterThan(full.scale);
+      expect(peng.scale).toBeGreaterThan(L.river[1].scale);
+      expect(peng.scale).toBeGreaterThan(0.6 * L.scale);
+    }
+  });
 
   it('摸进牌与手牌之间留半张牌宽间隙', () => {
     const L = computeLayout(1024, 768);
