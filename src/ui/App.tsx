@@ -6,7 +6,8 @@ import { AIClient } from '../ai/client';
 import { TableScene } from '../render/table';
 import { Sfx } from '../audio/sfx';
 import { Voice } from '../audio/voice';
-import type { MatchRecord } from '../storage/db';
+import { listMatches, loadOrCreatePlayerId, shortPlayerId, type MatchRecord } from '../storage/db';
+import { assessIdentity, identityTitle, rankChangeLine } from '../player/identity';
 import { isOfflineReady, onOfflineReady } from '../pwa/register';
 import { GameController, loadProfile, type Speed, type UIState } from './controller';
 import { ReviewModal } from './ReviewModal';
@@ -124,11 +125,43 @@ function Menu(props: MenuProps): React.JSX.Element {
   const [offlineReady, setOfflineReady] = useState(() => isOfflineReady());
   const [showStats, setShowStats] = useState(false);
   const [reviewRecord, setReviewRecord] = useState<MatchRecord | null>(null);
+  const [shortId, setShortId] = useState('------');
+  const [identity, setIdentity] = useState(() => assessIdentity([]));
+  const [identityTick, setIdentityTick] = useState(0);
 
   useEffect(() => onOfflineReady(setOfflineReady), []);
 
   // 战绩面板改过虚拟豆、或从牌局回到菜单后，重新读取最新档案
-  const refreshProfile = (): void => setProfile(loadProfile());
+  const refreshProfile = (): void => {
+    setProfile(loadProfile());
+    setIdentityTick((n) => n + 1);
+  };
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      let nextId = '------';
+      try {
+        nextId = shortPlayerId((await loadOrCreatePlayerId()).id);
+      } catch {
+        nextId = '------';
+      }
+      if (!alive) return;
+      setShortId(nextId);
+      setIdentity(assessIdentity([]));
+      try {
+        const matches = await listMatches();
+        if (!alive) return;
+        setIdentity(assessIdentity(matches));
+      } catch {
+        if (!alive) return;
+        setIdentity(assessIdentity([]));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [identityTick]);
 
   return (
     <div className='menu'>
@@ -139,6 +172,7 @@ function Menu(props: MenuProps): React.JSX.Element {
           <p className='hint'>
             虚拟豆 {profile.beans} · 战绩 {profile.wins}/{profile.games} 局
           </p>
+          <p className='hint'>{identityTitle(shortId, identity)}</p>
         </div>
 
         <div className='mode-grid'>
@@ -234,6 +268,7 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
   const [ui, setUi] = useState<UIState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showReview, setShowReview] = useState(false);
+  const [rankChange, setRankChange] = useState<string | null>(null);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -298,6 +333,27 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
     if (sfxRef.current) sfxRef.current.enabled = props.sound;
     if (voiceRef.current) voiceRef.current.enabled = props.sound;
   }, [props.sound]);
+
+  useEffect(() => {
+    const record = ui?.lastRecord;
+    if (!record) return;
+    let alive = true;
+    void listMatches()
+      .then((all) => {
+        if (!alive) return;
+        const prior = all.filter((row) => row.id !== record.id);
+        const before = assessIdentity(prior).rank;
+        const after = assessIdentity([...prior, record]).rank;
+        setRankChange(rankChangeLine(before, after));
+      })
+      .catch(() => {
+        if (!alive) return;
+        setRankChange(rankChangeLine(assessIdentity([]).rank, assessIdentity([record]).rank));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [ui?.lastRecord]);
 
   const c = controllerRef.current;
   const suits: readonly SuitName[] = props.cfg.suits;
@@ -419,6 +475,7 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
               onNext={props.onNext}
               onRefill={() => c?.refillBeans()}
               onReview={() => setShowReview(true)}
+              rankChange={rankChange}
             />
           </div>
         ) : null}
@@ -443,12 +500,14 @@ function ResultPanel({
   onNext,
   onRefill,
   onReview,
+  rankChange,
 }: {
   ui: UIState;
   onExit: () => void;
   onNext: () => void;
   onRefill: () => void;
   onReview: () => void;
+  rankChange: string | null;
 }): React.JSX.Element {
   return (
     <>
@@ -479,6 +538,7 @@ function ResultPanel({
       <p className='hint'>
         累计虚拟豆 {ui.profile.beans} · 战绩 {ui.profile.wins}/{ui.profile.games} 局
       </p>
+      {rankChange ? <p className='hint'>{rankChange}</p> : null}
       <div className='row' style={{ justifyContent: 'flex-end' }}>
         {ui.profile.beans <= 0 ? (
           <button className='btn' onClick={onRefill}>
