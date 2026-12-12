@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "voice:manifest": "node scripts/voice-manifest.mjs",
     "test": "vitest run",
     "sim": "vitest run tests/sim.test.ts",
     "arena": "vite-node scripts/arena_bench.ts",
