@@ -49,6 +49,17 @@ function wallTail(game: Game): number {
   return game.wall[game.wall.length - 1];
 }
 
+function passClaims(game: Game): void {
+  const pending = game.pending;
+  if (!pending || (pending.kind !== 'claims' && pending.kind !== 'qiang')) return;
+  for (const seat of [...pending.options.keys()]) {
+    const now = game.pending;
+    if (!now || (now.kind !== 'claims' && now.kind !== 'qiang')) return;
+    if (!now.options.has(seat) || now.responses.has(seat)) continue;
+    game.apply({ type: 'pass', seat });
+  }
+}
+
 describe('发牌与开局流程', () => {
   it('108 张：庄 14 张、闲各 13 张、牌山 55 张', () => {
     const g = new Game(SICHUAN_108, 1, { dealer: 0 });
@@ -312,6 +323,7 @@ describe('刮风下雨', () => {
     expect(g.ledger.balance).toEqual([-200, 200, 0, 0]);
     expect(g.players[1].melds[0].type).toBe('ming_gang');
     expect(g.pending).toMatchObject({ kind: 'turn', seat: 1, afterGang: true, drawn: tail });
+    expect(g.players[1].hand.at(-1)).toBe(tail);
   });
 
   it('暗杠：其余未胡家各付 2 倍底分', () => {
@@ -338,6 +350,82 @@ describe('刮风下雨', () => {
     g.apply({ type: 'bu_gang', seat: 0, kind: 20 });
     expect(g.players[0].melds[0].type).toBe('bu_gang');
     expect(g.ledger.balance).toEqual([300, -100, -100, -100]);
+  });
+
+  it('摸进的牌留在最右侧，不按顺序插进手牌', () => {
+    const base = hand([
+      [0, 1],
+      [2, 1],
+      [4, 1],
+      [6, 1],
+      [8, 1],
+      [10, 1],
+      [12, 1],
+      [14, 1],
+      [16, 1],
+      [18, 1],
+      [20, 1],
+      [22, 1],
+      [24, 1],
+    ]);
+    const drawn = take(1, 1)[0];
+    const table = buildTable(W, [base, null, null, null], 10, [drawn]);
+    const g = new Game(PLAIN, 1);
+    setup(g, table, 0, false);
+    const got = g.players[0].hand;
+    expect(got.at(-1)).toBe(drawn);
+    const rest = got.slice(0, -1);
+    expect(rest).not.toContain(drawn);
+    expect([...rest].sort((a, b) => a - b)).toEqual(rest);
+  });
+
+  it('三张相同时可碰可杠；碰后当轮可补杠，另有四张仍可暗杠', () => {
+    const rng = mulberry32(26);
+    const p1 = hand([
+      [20, 3],
+      [21, 4],
+      ...Array.from({ length: 6 }, (_, i) => [i, 1] as const),
+    ]);
+    const dealerHand = [...farHand(13, W, rng, KT108, [20, 21]), ...take(20)];
+    const table = buildTable(W, [dealerHand, p1, null, null], 20);
+    const g = new Game(PLAIN, 1);
+    setup(g, table);
+    g.apply({ type: 'discard', seat: 0, tile: tileOfKind(dealerHand, 20) });
+    expect(typesOf(g.legalActionsFor(1))).toEqual(expect.arrayContaining(['pong', 'ming_gang']));
+    g.apply({ type: 'pong', seat: 1 });
+    expect(g.handCounts(1)[20]).toBe(1);
+    expect(g.handCounts(1)[21]).toBe(4);
+    const kinds = g.legalActionsFor(1);
+    expect(kinds.some((a) => a.type === 'bu_gang' && a.kind === 20)).toBe(true);
+    expect(kinds.some((a) => a.type === 'an_gang' && a.kind === 21)).toBe(true);
+  });
+
+  it('碰后打出别的牌，下一轮自己摸牌仍可补杠', () => {
+    const rng = mulberry32(27);
+    const p1 = hand([
+      [20, 3],
+      ...Array.from({ length: 10 }, (_, i) => [i, 1] as const),
+    ]);
+    const dealerHand = [...farHand(13, W, rng, KT108, [20]), ...take(20)];
+    const table = buildTable(W, [dealerHand, p1, null, null], 20);
+    const g = new Game(PLAIN, 1);
+    setup(g, table);
+    g.apply({ type: 'discard', seat: 0, tile: tileOfKind(dealerHand, 20) });
+    g.apply({ type: 'pong', seat: 1 });
+    const junk = g.players[1].hand.find((t) => kindOfInstance(t) !== 20)!;
+    g.apply({ type: 'discard', seat: 1, tile: junk });
+    passClaims(g);
+    // 下家、对家、上家各打一轮，再回到碰牌者摸牌
+    for (const seat of [2, 3, 0]) {
+      expect(g.pending).toMatchObject({ kind: 'turn', seat });
+      const tile = g.players[seat].hand.find((t) => kindOfInstance(t) !== 20)!;
+      g.apply({ type: 'discard', seat, tile });
+      passClaims(g);
+    }
+    expect(g.pending).toMatchObject({ kind: 'turn', seat: 1 });
+    expect(g.pending?.kind === 'turn' && g.pending.drawn).toBeTruthy();
+    expect(g.players[1].hand.at(-1)).toBe(g.pending?.kind === 'turn' ? g.pending.drawn : null);
+    expect(g.legalActionsFor(1).some((a) => a.type === 'bu_gang' && a.kind === 20)).toBe(true);
   });
 
   it('碰后回合允许补杠', () => {

@@ -60,9 +60,9 @@ const PROFILE_KEY = 'sichuan-mahjong:profile:v1';
 const START_BEANS = 10_000;
 const REFILL_BEANS = 10_000;
 
-/** 出牌速度：控制 AI 思考节奏与动作停顿倍率 */
+/** 出牌速度：控制 AI 思考节奏与动作停顿倍率。快速按原 0.25 再慢 30%，正常速按原 1.0 再慢 20% */
 export type Speed = 'fast' | 'normal' | 'slow';
-const SPEED_SCALE: Record<Speed, number> = { fast: 0.25, normal: 1.0, slow: 1.65 };
+const SPEED_SCALE: Record<Speed, number> = { fast: 0.325, normal: 1.2, slow: 1.65 };
 
 export interface ThinkContext {
   readonly speed: Speed;
@@ -121,13 +121,14 @@ export function computeThinkDelayMs(ctx: ThinkContext): number {
 export function computePostActionDelayMs(speed: Speed, actionType: Action['type']): number {
   if (
     actionType === 'pong' ||
-    actionType === 'ming_gang' ||
-    actionType === 'an_gang' ||
-    actionType === 'bu_gang' ||
     actionType === 'zimo' ||
     actionType === 'ron'
   ) {
     return Math.round(720 * SPEED_SCALE[speed]);
+  }
+  // 杠：先「杠」再停一拍报刮风/下雨，留够两句说完
+  if (actionType === 'ming_gang' || actionType === 'an_gang' || actionType === 'bu_gang') {
+    return Math.round(1600 * SPEED_SCALE[speed]);
   }
   return 0;
 }
@@ -231,6 +232,7 @@ export class GameController {
     }
     this.pauseResolve?.();
     this.pauseResolve = null;
+    this.voice.cancel();
     this.scene.onTileTap = null;
     this.scene.onTileSwipe = null;
     this.scene.onTileHold = null;
@@ -239,7 +241,7 @@ export class GameController {
   // ---------- 玩家交互 ----------
 
   private onTap(tile: number): void {
-    this.sfx.unlock();
+    this.unlockAudio();
     if (this.game.phase === 'swap') {
       this.toggleSwap(tile);
       return;
@@ -291,7 +293,7 @@ export class GameController {
   /** 智能选牌：复用 AI 的换三张决策，自动选出最优 3 张同花色 */
   smartSwap(): void {
     if (this.game.phase !== 'swap') return;
-    this.sfx.unlock();
+    this.unlockAudio();
     try {
       const view = buildView(this.game.toSnapshot(0), 0);
       const action = decide(view, this.level, { timeBudgetMs: 200 }).action;
@@ -322,7 +324,7 @@ export class GameController {
   }
 
   private onSwipe(tile: number): void {
-    this.sfx.unlock();
+    this.unlockAudio();
     if (!this.isMyTurn()) return;
     const legal = this.game.legalActionsFor(0);
     if (!legal.some((a) => a.type === 'discard' && kindOfInstance(a.tile) === kindOfInstance(tile))) {
@@ -343,7 +345,7 @@ export class GameController {
 
   /** 玩家点击操作按钮；多杠时可传入具体牌种精确执行 */
   act(kind: UIAction['type'], tileKind?: number): void {
-    this.sfx.unlock();
+    this.unlockAudio();
     const legal = this.game.legalActionsFor(0);
     let action: Action | undefined;
     if (kind === 'an_gang' || kind === 'bu_gang') {
@@ -468,6 +470,11 @@ export class GameController {
     }
   }
 
+  private unlockAudio(): void {
+    this.sfx.unlock();
+    this.voice.unlock();
+  }
+
   private pause(ms: number): Promise<void> {
     if (ms <= 0 || this.disposed) return Promise.resolve();
     return new Promise((resolve) => {
@@ -508,37 +515,46 @@ export class GameController {
       case 'discard':
         this.sfx.discard();
         this.scene.pulse(e.tile);
-        this.voice.discard(suits, kindOfInstance(e.tile));
+        this.voice.discard(suits, kindOfInstance(e.tile), e.seat);
         this.lastDiscard = e.tile;
         break;
       case 'pong':
         this.sfx.pong();
         this.showBanner('碰');
-        this.voice.call('碰');
+        this.voice.speak('peng', { seat: e.seat });
         this.lastDiscard = null;
         break;
       case 'ming_gang':
-      case 'an_gang':
       case 'bu_gang':
         this.sfx.gang();
-        this.showBanner(e.t === 'an_gang' ? '下雨' : '刮风');
-        this.voice.call(e.t === 'an_gang' ? '下雨' : '刮风');
+        this.showBanner('刮风');
+        this.voice.announceKong('刮风', e.seat);
+        this.lastDiscard = null;
+        break;
+      case 'an_gang':
+        this.sfx.gang();
+        this.showBanner('下雨');
+        this.voice.announceKong('下雨', e.seat);
         this.lastDiscard = null;
         break;
       case 'hu':
         this.sfx.hu();
         this.showBanner(e.zimo ? '自摸' : '胡');
-        this.voice.call(e.zimo ? '自摸' : '胡了');
+        this.voice.speak(e.zimo ? 'zimo' : 'hule', { seat: e.seat });
+        this.voice.speakFan(e.fan.items, e.zimo ? '自摸' : undefined, e.seat);
         this.lastDiscard = null;
         break;
       case 'huazhu':
         this.showBanner('查花猪');
+        this.voice.speak('chahuazhu', { interrupt: false });
         break;
       case 'chadajiao':
         this.showBanner('查大叫');
+        this.voice.speak('chadajiao', { interrupt: false });
         break;
       case 'tuishui':
         this.showBanner('退税');
+        this.voice.speak('tuishui', { interrupt: false });
         break;
       case 'end':
         this.sfx.settle();

@@ -50,10 +50,10 @@ export interface TableLayout {
   readonly center: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
 }
 
-/** 横向座位（0/2）弃牌河：8 列 × 3 行 */
+/** 横向座位（0/2）弃牌河：8 列 × 3 行，从左到右再换行 */
 export const RIVER_COLS = 8;
 export const RIVER_ROWS = 3;
-/** 每家弃牌河容量；纵向座位为 3 列 × 8 行（牌面旋转 90°），容量相同 */
+/** 每家弃牌河容量。纵向座位为 3 列 × 8 行，先向下排满一列，再向中央开下一列 */
 export const RIVER_SLOTS = RIVER_COLS * RIVER_ROWS;
 
 /** 手牌最多 14 张（含摸进牌的半张间隙） */
@@ -212,7 +212,7 @@ export function computeLayout(w: number, h: number): TableLayout {
   const hDy = rh + gap;
   const hWidth = (RIVER_COLS - 1) * hDx + rw;
   const hHeight = (RIVER_ROWS - 1) * hDy + rh;
-  // 纵向座位：3 列 × 8 行，牌面旋转 90°
+  // 纵向座位：3 列 × 8 行，牌面旋转 90°。dx 朝中央：下家为负（从右列起向左），上家为正（从左列起向右）
   const vDx = rh + gap;
   const vDy = rw + gap;
   const vWidth = 2 * vDx + rh;
@@ -223,7 +223,7 @@ export function computeLayout(w: number, h: number): TableLayout {
     {
       x: (w / 2 + hWidth / 2 + gap + (w - rightBand - gap)) / 2,
       y: h / 2,
-      dx: vDx,
+      dx: -vDx,
       dy: vDy,
       cols: 3,
       rows: RIVER_COLS,
@@ -286,10 +286,15 @@ export function slotForHand(
   };
 }
 
+/**
+ * 弃牌河槽位。
+ * 横向座位（0/2）按行从左到右；纵向座位（1/3）按列从上到下，列满后再向中央开下一列。
+ */
 export function slotForRiver(layout: TableLayout, seat: number, index: number): Slot {
   const f = layout.river[seat];
-  const col = index % f.cols;
-  const row = Math.floor(index / f.cols);
+  const downFirst = seat === 1 || seat === 3;
+  const col = downFirst ? Math.floor(index / f.rows) : index % f.cols;
+  const row = downFirst ? index % f.rows : Math.floor(index / f.cols);
   return {
     x: f.x + (col - (f.cols - 1) / 2) * f.dx,
     y: f.y + (row - (f.rows - 1) / 2) * f.dy,
