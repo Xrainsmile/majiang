@@ -128,6 +128,16 @@ function sortHand(hand: number[]): void {
   hand.sort((a, b) => a - b);
 }
 
+/** 手牌按牌种排好后，把刚摸到的那张挪到最右侧，不插进序列中间 */
+function pinDrawn(hand: number[], tile: number): void {
+  sortHand(hand);
+  const at = hand.lastIndexOf(tile);
+  if (at >= 0 && at !== hand.length - 1) {
+    hand.splice(at, 1);
+    hand.push(tile);
+  }
+}
+
 function ccwOrder(from: number): number[] {
   return [(from + 1) % 4, (from + 2) % 4, (from + 3) % 4];
 }
@@ -539,7 +549,7 @@ export class Game {
     const firstDraw = !pl.hasDrawn;
     const tile = this.wall.shift()!;
     pl.hand.push(tile);
-    sortHand(pl.hand);
+    pinDrawn(pl.hand, tile);
     pl.hasDrawn = true;
     this.events.push({ t: 'draw', seat, tile, replacement: afterGang });
     this.pending = { kind: 'turn', seat, drawn: tile, afterGang, isFirstTurn: false, firstDraw };
@@ -553,7 +563,7 @@ export class Game {
     const pl = this.players[seat];
     const tile = this.wall.pop()!;
     pl.hand.push(tile);
-    sortHand(pl.hand);
+    pinDrawn(pl.hand, tile);
     pl.hasDrawn = true;
     this.events.push({ t: 'draw', seat, tile, replacement: true });
     this.pending = { kind: 'turn', seat, drawn: tile, afterGang: true, isFirstTurn: false, firstDraw: false };

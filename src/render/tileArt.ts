@@ -86,103 +86,148 @@ function drawStick(ctx: CanvasRenderingContext2D, x: number, y: number, h: numbe
   ctx.fillRect(x - w / 2 + 1, y + h * 0.78, w - 2, 1);
 }
 
-/** 一条：精致矢量小鸟 */
+/** 八条用的竖竹：两端圆、中缝留白、两道竹节 */
+function drawBaVert(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, w: number): void {
+  ctx.fillStyle = '#0f4a30';
+  roundRect(ctx, x - w / 2 - 0.6, y - 0.4, w + 1.2, h + 0.8, w / 2);
+  ctx.fill();
+  ctx.fillStyle = TIAO_COLOR;
+  roundRect(ctx, x - w / 2, y, w, h, w / 2);
+  ctx.fill();
+  const sw = Math.max(1.6, w * 0.28);
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  roundRect(ctx, x - sw / 2, y + 2.2, sw, h - 4.4, sw / 2);
+  ctx.fill();
+  ctx.fillStyle = TIAO_COLOR;
+  for (const t of [0.34, 0.66]) {
+    const jy = y + h * t;
+    roundRect(ctx, x - w / 2 - 0.7, jy - 1.5, w + 1.4, 3, 1.4);
+    ctx.fill();
+  }
+}
+
+/** 斜竹：绿边、白心，两端和折点再点竹节 */
+function drawBaDiag(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void {
+  const stroke = (color: string, width: number): void => {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  };
+  stroke('#0f4a30', 6.4);
+  stroke(TIAO_COLOR, 4.8);
+  stroke('rgba(255,255,255,0.92)', 1.5);
+}
+
+function drawBaKnot(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.fillStyle = '#0f4a30';
+  ctx.beginPath();
+  ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+  ctx.arc(x - 2.3, y, 1.7, 0, Math.PI * 2);
+  ctx.arc(x + 2.3, y, 1.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = TIAO_COLOR;
+  ctx.beginPath();
+  ctx.arc(x, y, 1.7, 0, Math.PI * 2);
+  ctx.arc(x - 2.1, y, 1.15, 0, Math.PI * 2);
+  ctx.arc(x + 2.1, y, 1.15, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/**
+ * 八条：上下各两根平行竖竹，中间分别用人字、倒人字斜竹相接。
+ */
+function drawBaTiao(ctx: CanvasRenderingContext2D): void {
+  const vw = 7.4;
+  const vh = 29;
+  const left = 10;
+  const right = TILE_W - 10;
+  drawBaVert(ctx, left, 5, vh, vw);
+  drawBaVert(ctx, right, 5, vh, vw);
+  drawBaVert(ctx, left, TILE_H - 5 - vh, vh, vw);
+  drawBaVert(ctx, right, TILE_H - 5 - vh, vh, vw);
+
+  const apexX = TILE_W / 2;
+  const topJoinY = 5 + vh * 0.46;
+  const botJoinY = TILE_H - 5 - vh + vh * 0.5;
+  drawBaDiag(ctx, left + 3.2, topJoinY, apexX, 9);
+  drawBaDiag(ctx, apexX, 9, right - 3.2, topJoinY);
+  drawBaDiag(ctx, left + 3.2, botJoinY, apexX, TILE_H - 10);
+  drawBaDiag(ctx, apexX, TILE_H - 10, right - 3.2, botJoinY);
+
+  drawBaKnot(ctx, left + 2.4, topJoinY);
+  drawBaKnot(ctx, right - 2.4, topJoinY);
+  drawBaKnot(ctx, apexX, 9);
+  drawBaKnot(ctx, left + 2.4, botJoinY);
+  drawBaKnot(ctx, right - 2.4, botJoinY);
+  drawBaKnot(ctx, apexX, TILE_H - 10);
+}
+
+/** 一条：红线曲线鸟，腹下横一根绿竹 */
 function drawBird(ctx: CanvasRenderingContext2D): void {
-  const cx = TILE_W / 2;
-  const cy = TILE_H * 0.5;
   ctx.save();
-  ctx.translate(cx, cy);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
-  // 尾羽
-  ctx.fillStyle = '#1f5f8f';
+  ctx.strokeStyle = TIAO_COLOR;
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.moveTo(-4, 10);
-  ctx.quadraticCurveTo(-14, 20, -9, 30);
-  ctx.quadraticCurveTo(-4, 24, -1, 14);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#c0392b';
-  ctx.beginPath();
-  ctx.moveTo(-1, 12);
-  ctx.quadraticCurveTo(4, 24, 1, 32);
-  ctx.quadraticCurveTo(-2, 22, -4, 12);
-  ctx.closePath();
-  ctx.fill();
-
-  // 身体
-  const body = ctx.createRadialGradient(-3, -2, 2, 0, 4, 18);
-  body.addColorStop(0, '#5fc47a');
-  body.addColorStop(1, TIAO_COLOR);
-  ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.ellipse(0, 4, 11, 15, -0.25, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 翅膀
-  ctx.fillStyle = '#b8860b';
-  ctx.beginPath();
-  ctx.moveTo(-2, -2);
-  ctx.quadraticCurveTo(-16, 4, -8, 16);
-  ctx.quadraticCurveTo(0, 12, 4, 2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  ctx.moveTo(-9, 6);
-  ctx.quadraticCurveTo(-6, 10, -5, 14);
+  ctx.moveTo(12, 64);
+  ctx.bezierCurveTo(20, 60, 32, 54, 44, 48);
   ctx.stroke();
 
-  // 头
-  ctx.fillStyle = WAN_COLOR;
-  ctx.beginPath();
-  ctx.arc(4, -13, 7.2, 0, Math.PI * 2);
-  ctx.fill();
-  // 冠羽
-  ctx.fillStyle = '#8e2a20';
-  ctx.beginPath();
-  ctx.moveTo(1, -19);
-  ctx.quadraticCurveTo(-2, -26, -6, -24);
-  ctx.quadraticCurveTo(-1, -22, 3, -19);
-  ctx.closePath();
-  ctx.fill();
+  ctx.strokeStyle = WAN_COLOR;
+  ctx.lineWidth = 1.55;
 
-  // 鸟喙
-  ctx.fillStyle = '#e0a526';
+  // 头：一片叶形闭环
   ctx.beginPath();
-  ctx.moveTo(10, -14);
-  ctx.lineTo(19, -11.5);
-  ctx.lineTo(10, -9.5);
-  ctx.closePath();
-  ctx.fill();
-
-  // 眼睛
-  ctx.fillStyle = '#fffdf6';
-  ctx.beginPath();
-  ctx.arc(6.5, -14.5, 2.1, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#1b1b1b';
-  ctx.beginPath();
-  ctx.arc(7, -14.5, 1.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 脚爪
-  ctx.strokeStyle = '#b8860b';
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  ctx.moveTo(-2, 18);
-  ctx.lineTo(-3, 25);
-  ctx.moveTo(-3, 25);
-  ctx.lineTo(-6, 27);
-  ctx.moveTo(-3, 25);
-  ctx.lineTo(0, 27);
-  ctx.moveTo(3, 18);
-  ctx.lineTo(4, 25);
-  ctx.moveTo(4, 25);
-  ctx.lineTo(1, 27);
-  ctx.moveTo(4, 25);
-  ctx.lineTo(7, 27);
+  ctx.moveTo(30, 27);
+  ctx.bezierCurveTo(22, 20, 23, 10, 32, 11);
+  ctx.bezierCurveTo(41, 12, 43, 20, 38, 26);
+  ctx.bezierCurveTo(34, 32, 32, 31, 30, 27);
   ctx.stroke();
+
+  // 冠
+  ctx.beginPath();
+  ctx.moveTo(31, 12);
+  ctx.bezierCurveTo(27, 5, 35, 5, 34, 12);
+  ctx.stroke();
+
+  // 背，顺到尾尖并越过绿竹
+  ctx.beginPath();
+  ctx.moveTo(27, 24);
+  ctx.bezierCurveTo(14, 26, 11, 40, 16, 50);
+  ctx.bezierCurveTo(19, 57, 23, 62, 29, 66);
+  ctx.stroke();
+
+  // 胸，收到尾根
+  ctx.beginPath();
+  ctx.moveTo(36, 26);
+  ctx.bezierCurveTo(42, 34, 38, 46, 28, 52);
+  ctx.bezierCurveTo(23, 55, 19, 54, 17, 51);
+  ctx.stroke();
+
+  // 翅
+  ctx.beginPath();
+  ctx.moveTo(23, 33);
+  ctx.bezierCurveTo(32, 30, 36, 40, 30, 48);
+  ctx.stroke();
+
+  // 喙：短曲线，不画直线
+  ctx.beginPath();
+  ctx.moveTo(37, 17);
+  ctx.bezierCurveTo(40, 15, 43, 14.5, 45, 16);
+  ctx.moveTo(37, 20);
+  ctx.bezierCurveTo(40, 19.2, 42, 19.6, 44, 21);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(33.5, 18.2, 1.05, 0, Math.PI * 2);
+  ctx.stroke();
+
   ctx.restore();
 }
 
@@ -194,6 +239,10 @@ export function drawTiao(ctx: CanvasRenderingContext2D, rank: number): void {
   const n = rank + 1;
   if (n === 1) {
     drawBird(ctx);
+    return;
+  }
+  if (n === 8) {
+    drawBaTiao(ctx);
     return;
   }
   const cx = TILE_W / 2;
@@ -285,8 +334,9 @@ export function drawTiao(ctx: CanvasRenderingContext2D, rank: number): void {
   for (const [col, row] of pts) {
     const x = cx + col * colGap;
     const y = top + row * (rowH + rowGap);
-    // 7 条上 1 红；9 条左绿、中红、右绿；其余一律绿
-    const color = n === 7 && row === 0 ? WAN_COLOR : n === 9 && col === 0 ? WAN_COLOR : TIAO_COLOR;
+    // 5 条正中竖竹为红；7 条最上 1 根为红；9 条中间一列为红
+    const color =
+      (n === 5 && col === 0) || (n === 7 && row === 0) || (n === 9 && col === 0) ? WAN_COLOR : TIAO_COLOR;
     drawStick(ctx, x, y, stickH, stickW, color);
   }
 }
