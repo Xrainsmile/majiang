@@ -1,0 +1,495 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { SICHUAN_72, SICHUAN_108, type RuleConfig } from '../engine/rules';
+import { kindOfInstance, tileLabel, type SuitName } from '../engine/tiles';
+import type { AILevel } from '../ai/levels';
+import { AIClient } from '../ai/client';
+import { TableScene } from '../render/table';
+import { Sfx } from '../audio/sfx';
+import { Voice } from '../audio/voice';
+import type { MatchRecord } from '../storage/db';
+import { isOfflineReady, onOfflineReady } from '../pwa/register';
+import { GameController, loadProfile, type Speed, type UIState } from './controller';
+import { ReviewModal } from './ReviewModal';
+import { StatsModal } from './StatsModal';
+
+type Screen = 'menu' | 'game';
+
+const MODES: { cfg: RuleConfig; title: string; desc: string }[] = [
+  {
+    cfg: SICHUAN_108,
+    title: '三花色血战到底',
+    desc: '108 张 · 换三张 · 定缺 · 查花猪 / 查大叫 / 退税',
+  },
+  {
+    cfg: SICHUAN_72,
+    title: '两花色条筒快节奏',
+    desc: '72 张 · 牌山仅 19 张 · 不定缺 · 高番快节奏',
+  },
+];
+
+const LEVELS: { id: AILevel; label: string }[] = [
+  { id: 'easy', label: '入门' },
+  { id: 'medium', label: '进阶' },
+  { id: 'master', label: '大师' },
+];
+
+const SUIT_CLASS: Record<string, string> = { wan: 'wan', tiao: 'tiao', tong: 'tong' };
+const SUIT_NAME: Record<string, string> = { wan: '万', tiao: '条', tong: '筒' };
+
+/** HUD 铭牌方位：0 下 / 1 右 / 2 上 / 3 左 */
+const SEAT_POS = ['bottom', 'right', 'top', 'left'] as const;
+
+export function App(): React.JSX.Element {
+  const [screen, setScreen] = useState<Screen>('menu');
+  const [modeId, setModeId] = useState<string>(SICHUAN_108.id);
+  const [level, setLevel] = useState<AILevel>('medium');
+  const [speed, setSpeed] = useState<Speed>('normal');
+  const [sound, setSound] = useState(true);
+  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1_000_000_000) + 1);
+  const [round, setRound] = useState(1);
+  const [dealer, setDealer] = useState(0);
+
+  const mode = useMemo(() => MODES.find((m) => m.cfg.id === modeId) ?? MODES[0], [modeId]);
+
+  if (screen === 'menu') {
+    return (
+      <>
+        <div className='rotate-hint'>
+          <div>请将 iPad 横屏使用</div>
+        </div>
+        <Menu
+          modeId={modeId}
+          level={level}
+          sound={sound}
+          speed={speed}
+          onMode={setModeId}
+          onLevel={setLevel}
+          onSound={setSound}
+          onSpeed={setSpeed}
+          onStart={() => {
+            setSeed((s) => s + 1);
+            setRound(1);
+            setDealer(0);
+            setScreen('game');
+          }}
+        />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className='rotate-hint'>
+        <div>请将 iPad 横屏使用</div>
+      </div>
+      <GameScreen
+        key={`${mode.cfg.id}-${level}-${seed}-${round}`}
+        cfg={mode.cfg}
+        level={level}
+        seed={seed}
+        round={round}
+        dealer={dealer}
+        speed={speed}
+        sound={sound}
+        onSpeed={setSpeed}
+        onSound={setSound}
+        onExit={() => setScreen('menu')}
+        onNext={() => {
+          // 再来一局：连续轮庄（庄家下移一位）
+          setSeed((s) => s + 1);
+          setRound((r) => r + 1);
+          setDealer((d) => (d + 1) % 4);
+        }}
+      />
+    </>
+  );
+}
+
+interface MenuProps {
+  modeId: string;
+  level: AILevel;
+  sound: boolean;
+  speed: Speed;
+  onMode: (id: string) => void;
+  onLevel: (l: AILevel) => void;
+  onSound: (v: boolean) => void;
+  onSpeed: (s: Speed) => void;
+  onStart: () => void;
+}
+
+function Menu(props: MenuProps): React.JSX.Element {
+  const [profile, setProfile] = useState(() => loadProfile());
+  const [offlineReady, setOfflineReady] = useState(() => isOfflineReady());
+  const [showStats, setShowStats] = useState(false);
+  const [reviewRecord, setReviewRecord] = useState<MatchRecord | null>(null);
+
+  useEffect(() => onOfflineReady(setOfflineReady), []);
+
+  // 战绩面板改过虚拟豆、或从牌局回到菜单后，重新读取最新档案
+  const refreshProfile = (): void => setProfile(loadProfile());
+
+  return (
+    <div className='menu'>
+      <div className='menu-card'>
+        <div>
+          <h1>四川麻将</h1>
+          <p className='sub'>单机离线 · 1 名玩家 + 3 个内生 AI · 血战到底</p>
+          <p className='hint'>
+            虚拟豆 {profile.beans} · 战绩 {profile.wins}/{profile.games} 局
+          </p>
+        </div>
+
+        <div className='mode-grid'>
+          {MODES.map((m) => (
+            <button
+              key={m.cfg.id}
+              className={`mode${props.modeId === m.cfg.id ? ' active' : ''}`}
+              onClick={() => props.onMode(m.cfg.id)}
+            >
+              <div className='title'>{m.title}</div>
+              <div className='desc'>{m.desc}</div>
+            </button>
+          ))}
+        </div>
+
+        <div>
+          <div className='hint'>AI 难度</div>
+          <div className='level-row'>
+            {LEVELS.map((l) => (
+              <button
+                key={l.id}
+                className={`chip${props.level === l.id ? ' active' : ''}`}
+                onClick={() => props.onLevel(l.id)}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <div className='hint'>出牌速度</div>
+          <div className='level-row'>
+            {(['fast', 'normal', 'slow'] as Speed[]).map((s) => (
+              <button key={s} className={`chip${props.speed === s ? ' active' : ''}`} onClick={() => props.onSpeed(s)}>
+                {s === 'fast' ? '快' : s === 'normal' ? '正常' : '慢'}
+              </button>
+            ))}
+            <button className={`chip${props.sound ? ' active' : ''}`} onClick={() => props.onSound(!props.sound)}>
+              {props.sound ? '声音开' : '声音关'}
+            </button>
+          </div>
+        </div>
+
+        <div className='footer-row'>
+          <span className='hint'>
+            {offlineReady ? '纯本地运行 · 已就绪（支持飞行模式离线）' : '纯本地运行 · 不联网 · 数据仅存本机'}
+          </span>
+          <div className='footer-btns'>
+            <button className='btn' onClick={() => setShowStats(true)}>
+              战绩与牌谱
+            </button>
+            <button className='btn primary' onClick={props.onStart}>
+              开始对局
+            </button>
+          </div>
+        </div>
+      </div>
+      {showStats ? (
+        <StatsModal
+          onClose={() => {
+            setShowStats(false);
+            refreshProfile();
+          }}
+          onReview={(record) => setReviewRecord(record)}
+          onProfileChange={refreshProfile}
+        />
+      ) : null}
+      {reviewRecord ? <ReviewModal record={reviewRecord} onClose={() => setReviewRecord(null)} /> : null}
+    </div>
+  );
+}
+
+interface GameScreenProps {
+  cfg: RuleConfig;
+  level: AILevel;
+  seed: number;
+  round: number;
+  dealer: number;
+  speed: Speed;
+  sound: boolean;
+  onSpeed: (s: Speed) => void;
+  onSound: (v: boolean) => void;
+  onExit: () => void;
+  onNext: () => void;
+}
+
+function GameScreen(props: GameScreenProps): React.JSX.Element {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef<GameController | null>(null);
+  const sfxRef = useRef<Sfx | null>(null);
+  const voiceRef = useRef<Voice | null>(null);
+  const [ui, setUi] = useState<UIState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showReview, setShowReview] = useState(false);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    let scene: TableScene | null = null;
+
+    const sfx = new Sfx();
+    const voice = new Voice();
+    sfxRef.current = sfx;
+    voiceRef.current = voice;
+
+    // AI 放进 Worker 线程，保证牌桌动画不掉帧；创建失败时控制器自动退回主线程
+    let ai: AIClient | null = null;
+    try {
+      ai = new AIClient(new Worker(new URL('../ai/worker.ts', import.meta.url), { type: 'module' }));
+    } catch (e) {
+      console.warn('AI Worker 创建失败，使用主线程决策：', e);
+    }
+
+    void (async () => {
+      try {
+        scene = await TableScene.create(host, props.cfg.suits);
+        if (cancelled) {
+          scene.destroy();
+          return;
+        }
+        const controller = new GameController(
+          props.cfg,
+          props.seed,
+          props.level,
+          scene,
+          sfx,
+          voice,
+          ai,
+          { dealer: props.dealer, round: props.round },
+        );
+        controller.speed = props.speed;
+        controller.onChange = (s) => setUi(s);
+        controllerRef.current = controller;
+        controller.start();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      ai?.dispose();
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+      scene?.destroy();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.cfg.id, props.level, props.seed, props.round, props.dealer]);
+
+  useEffect(() => {
+    if (controllerRef.current) controllerRef.current.speed = props.speed;
+  }, [props.speed]);
+
+  useEffect(() => {
+    if (sfxRef.current) sfxRef.current.enabled = props.sound;
+    if (voiceRef.current) voiceRef.current.enabled = props.sound;
+  }, [props.sound]);
+
+  const c = controllerRef.current;
+  const suits: readonly SuitName[] = props.cfg.suits;
+
+  return (
+    <div className='app'>
+      <div className='stage' ref={hostRef} />
+      <div className='hud'>
+        <div className='topbar'>
+          <div className='pill'>
+            {props.cfg.name} · 第 {props.round} 局 · 豆 {ui?.profile.beans ?? loadProfile().beans}
+          </div>
+          <div className='topbar-btns'>
+            <button className='btn ghost' onClick={() => props.onSound(!props.sound)}>
+              {props.sound ? '静音' : '开声'}
+            </button>
+            <button className='btn ghost' onClick={props.onExit}>
+              退出
+            </button>
+          </div>
+        </div>
+
+        {/* 四家座位铭牌 HUD：座位名 / 本局盈亏 / 庄标 / 缺门角标 / 已胡 / 当前行动高亮 */}
+        {ui?.seats.map((s, seat) => (
+          <div key={seat} className={`seat-plate ${SEAT_POS[seat]}${s.acting ? ' acting' : ''}`}>
+            <span className='name'>{s.label}</span>
+            {s.isDealer ? <span className='tag dealer'>庄</span> : null}
+            {s.dingque >= 0 ? (
+              <span className={`tag dq ${SUIT_CLASS[suits[s.dingque] ?? ''] ?? ''}`}>缺{SUIT_NAME[suits[s.dingque] ?? ''] ?? ''}</span>
+            ) : null}
+            {s.won ? <span className='tag won'>已胡</span> : null}
+            <span className={`delta${s.balance >= 0 ? ' pos' : ' neg'}`}>{s.balance > 0 ? `+${s.balance}` : s.balance}</span>
+          </div>
+        ))}
+
+        {ui?.banner ? <div className='banner'>{ui.banner}</div> : null}
+
+        {/* 换三张：浮条位于牌桌中上方，不遮挡手牌 */}
+        {ui && ui.phase === 'swap' ? (
+          <div className='strip'>
+            <div className='strip-title'>换三张 · 已选 {ui.swapSelected.length}/3</div>
+            <div className='strip-names'>
+              {ui.swapNames.length > 0 ? ui.swapNames.join(' · ') : '点击手牌选择 3 张同一花色的牌'}
+            </div>
+            <div className='row'>
+              <button className='btn' onClick={() => c?.smartSwap()}>
+                智能选牌
+              </button>
+              <button className='btn primary' disabled={ui.swapSelected.length !== 3} onClick={() => c?.submitSwap()}>
+                确认换牌
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* 定缺：浮条位于牌桌中上方，每个花色显示张数并标注推荐 */}
+        {ui && ui.phase === 'dingque' ? (
+          <div className='strip'>
+            <div className='strip-title'>定缺 · 缺门牌必须打完才能胡牌</div>
+            <div className='row'>
+              {ui.dingque.map((d) => (
+                <button
+                  key={d.suit}
+                  className={`btn primary dq-btn ${SUIT_CLASS[suits[d.suit] ?? ''] ?? ''}`}
+                  onClick={() => c?.submitDingque(d.suit)}
+                >
+                  缺{d.label}（{d.count}张）{d.recommended ? <span className='rec'>推荐</span> : null}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {/* 听牌浮层：按 kind 严格去重 */}
+        {ui && ui.ting.length > 0 ? (
+          <div className='ting'>
+            <h4>
+              听牌 ·{' '}
+              {ui.ting[0].discardTile === null
+                ? '当前可胡'
+                : `打出 ${tileLabel(suits, kindOfInstance(ui.ting[0].discardTile))} 后可胡`}
+            </h4>
+            <div className='ting-list'>
+              {ui.ting.map((t) => (
+                <div className='ting-item' key={t.kind}>
+                  <span>{tileLabel(suits, t.kind)}</span>
+                  <span className='left'>剩 {t.remaining}</span>
+                  <span className='fan'>
+                    {t.fan.items.map((i) => i.name).join('+')} {t.fan.fan}番
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {ui && ui.acting && ui.actions.length > 0 ? (
+          <div className='actions'>
+            {ui.actions.map((a) => (
+              <button
+                key={`${a.type}-${a.kind ?? ''}`}
+                className={`btn ${a.type === 'zimo' || a.type === 'ron' ? 'hu' : a.type === 'pong' ? 'pong' : a.type === 'pass' ? '' : 'gang'}`}
+                onClick={() => c?.act(a.type, a.kind)}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {ui && ui.phase === 'ended' ? (
+          <div className='panel result'>
+            <ResultPanel
+              ui={ui}
+              onExit={props.onExit}
+              onNext={props.onNext}
+              onRefill={() => c?.refillBeans()}
+              onReview={() => setShowReview(true)}
+            />
+          </div>
+        ) : null}
+
+        {error ? (
+          <div className='panel'>
+            <h3>渲染初始化失败</h3>
+            <p className='hint'>{error}</p>
+          </div>
+        ) : null}
+      </div>
+      {showReview ? (
+        <ReviewModal game={controllerRef.current?.game} level={props.level} onClose={() => setShowReview(false)} />
+      ) : null}
+    </div>
+  );
+}
+
+function ResultPanel({
+  ui,
+  onExit,
+  onNext,
+  onRefill,
+  onReview,
+}: {
+  ui: UIState;
+  onExit: () => void;
+  onNext: () => void;
+  onRefill: () => void;
+  onReview: () => void;
+}): React.JSX.Element {
+  return (
+    <>
+      <h3>本局结算</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>座位</th>
+            <th>胡牌</th>
+            <th>番型</th>
+            <th>得分</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ui.balances.map((b, seat) => {
+            const win = ui.wins.find((w) => w.seat === seat);
+            return (
+              <tr key={seat}>
+                <td>{ui.seats[seat].label}</td>
+                <td>{win ? (win.zimo ? '自摸' : '点炮') : '-'}</td>
+                <td>{win ? win.items.join('、') : '-'}</td>
+                <td className={b >= 0 ? 'pos' : 'neg'}>{b > 0 ? `+${b}` : b}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className='hint'>
+        累计虚拟豆 {ui.profile.beans} · 战绩 {ui.profile.wins}/{ui.profile.games} 局
+      </p>
+      <div className='row' style={{ justifyContent: 'flex-end' }}>
+        {ui.profile.beans <= 0 ? (
+          <button className='btn' onClick={onRefill}>
+            一键补豆
+          </button>
+        ) : null}
+        <button className='btn' onClick={onExit}>
+          返回菜单
+        </button>
+        <button className='btn' onClick={onReview}>
+          复盘本局
+        </button>
+        <button className='btn primary' onClick={onNext}>
+          再来一局
+        </button>
+      </div>
+    </>
+  );
+}

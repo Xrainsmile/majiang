@@ -1,0 +1,16 @@
+{
+  "name": "四川麻将 · 单机离线",
+  "short_name": "四川麻将",
+  "description": "iPad 单机四川麻将：三花色血战到底 + 两花色条筒快节奏血战",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0f3d2e",
+  "theme_color": "#0f3d2e",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

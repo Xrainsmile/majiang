@@ -1,4 +1,9 @@
-node_modules/
-dist/
-.DS_Store
+node_modules
+dist
+.vite
+coverage
 *.log
+.DS_Store
+bug/
+preview/
+docs/CODEX_*.md
