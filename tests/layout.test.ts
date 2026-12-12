@@ -189,6 +189,28 @@ describe('牌桌布局', () => {
     expect(slotForHand(a, 0, 5, 14)).toEqual(slotForHand(b, 0, 5, 14));
   });
 
+  it('纵向座位弃牌河先向下排，再向中央展开', () => {
+    const L = computeLayout(1024, 546);
+    for (const seat of [1, 3]) {
+      const top = slotForRiver(L, seat, 0);
+      const below = slotForRiver(L, seat, 1);
+      expect(below.x).toBeCloseTo(top.x, 5);
+      expect(below.y).toBeGreaterThan(top.y);
+    }
+    const leftTop = slotForRiver(L, 3, 0);
+    const leftNext = slotForRiver(L, 3, RIVER_COLS);
+    expect(leftNext.y).toBeCloseTo(leftTop.y, 5);
+    expect(leftNext.x).toBeGreaterThan(leftTop.x);
+    const rightTop = slotForRiver(L, 1, 0);
+    const rightNext = slotForRiver(L, 1, RIVER_COLS);
+    expect(rightNext.y).toBeCloseTo(rightTop.y, 5);
+    expect(rightNext.x).toBeLessThan(rightTop.x);
+    const self0 = slotForRiver(L, 0, 0);
+    const self1 = slotForRiver(L, 0, 1);
+    expect(self1.y).toBeCloseTo(self0.y, 5);
+    expect(self1.x).toBeGreaterThan(self0.x);
+  });
+
   it('手牌按索引依次排开（不再叠在一起）', () => {
     for (const [w, h] of SIZES) {
       const L = computeLayout(w, h);
