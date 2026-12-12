@@ -38,14 +38,14 @@ export class Voice {
       return;
     }
     const now = Date.now();
-    // 非优先播报做节流，避免连续出牌时语音堆积
-    if (!priority && now - this.lastAt < 350) return;
+    // 非优先播报做轻节流，避免快速模式连续出牌时语音堆积
+    if (!priority && now - this.lastAt < 200) return;
     this.lastAt = now;
     try {
       if (priority) speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'zh-CN';
-      u.rate = 1.25;
+      u.rate = 1.18;
       u.volume = this.volume;
       speechSynthesis.speak(u);
     } catch {

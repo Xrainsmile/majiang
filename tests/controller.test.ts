@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SICHUAN_72, SICHUAN_108 } from '../src/engine/rules';
 import { kindOfInstance, suitOf } from '../src/engine/tiles';
-import { GameController, type UIState } from '../src/ui/controller';
+import { GameController, computePostActionDelayMs, computeThinkDelayMs, type UIState } from '../src/ui/controller';
 import type { TableScene, TableState } from '../src/render/table';
 import type { Sfx } from '../src/audio/sfx';
 import type { Voice } from '../src/audio/voice';
@@ -378,5 +378,25 @@ describe('牌局控制器（不依赖浏览器）', () => {
     expect(drawn?.kind === 'turn' && drawn.seat === 0 && drawn.drawn !== null).toBe(true);
     expect(h.renders.at(-1)?.seat0HasDrawn).toBe(true);
     h.c.dispose();
+  });
+
+  it('拟人出牌节奏：正常速明显慢于快速，手切思考长于摸切/定缺，碰杠胡后留播报停顿', () => {
+    const mid = (): number => 0.5;
+    const fastDiscard = computeThinkDelayMs({ speed: 'fast', actionType: 'discard', isObviousDiscard: false, handLength: 10, rand: mid });
+    const normalDiscard = computeThinkDelayMs({ speed: 'normal', actionType: 'discard', isObviousDiscard: false, handLength: 10, rand: mid });
+    const slowDiscard = computeThinkDelayMs({ speed: 'slow', actionType: 'discard', isObviousDiscard: false, handLength: 10, rand: mid });
+    expect(normalDiscard).toBeGreaterThanOrEqual(700);
+    expect(fastDiscard).toBeLessThan(normalDiscard);
+    expect(slowDiscard).toBeGreaterThan(normalDiscard);
+
+    const obvious = computeThinkDelayMs({ speed: 'normal', actionType: 'discard', isObviousDiscard: true, handLength: 10, rand: mid });
+    expect(normalDiscard).toBeGreaterThan(obvious);
+
+    const firstPass = computeThinkDelayMs({ speed: 'normal', actionType: 'pass', isClaimPassRepeat: false, rand: mid });
+    const repeatPass = computeThinkDelayMs({ speed: 'normal', actionType: 'pass', isClaimPassRepeat: true, rand: mid });
+    expect(firstPass).toBeGreaterThan(repeatPass);
+
+    expect(computePostActionDelayMs('normal', 'pong')).toBeGreaterThan(500);
+    expect(computePostActionDelayMs('normal', 'discard')).toBe(0);
   });
 });

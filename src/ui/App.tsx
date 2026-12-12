@@ -35,6 +35,8 @@ const LEVELS: { id: AILevel; label: string }[] = [
 
 const SUIT_CLASS: Record<string, string> = { wan: 'wan', tiao: 'tiao', tong: 'tong' };
 const SUIT_NAME: Record<string, string> = { wan: '万', tiao: '条', tong: '筒' };
+const SPEED_LABEL: Record<Speed, string> = { fast: '快速', normal: '正常速', slow: '慢速' };
+const NEXT_SPEED: Record<Speed, Speed> = { fast: 'normal', normal: 'slow', slow: 'fast' };
 
 /** HUD 铭牌方位：0 下 / 1 右 / 2 上 / 3 左 */
 const SEAT_POS = ['bottom', 'right', 'top', 'left'] as const;
@@ -309,6 +311,9 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
             {props.cfg.name} · 第 {props.round} 局 · 豆 {ui?.profile.beans ?? loadProfile().beans}
           </div>
           <div className='topbar-btns'>
+            <button className='btn ghost' onClick={() => props.onSpeed(NEXT_SPEED[props.speed])}>
+              {SPEED_LABEL[props.speed]}
+            </button>
             <button className='btn ghost' onClick={() => props.onSound(!props.sound)}>
               {props.sound ? '静音' : '开声'}
             </button>

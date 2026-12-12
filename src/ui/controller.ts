@@ -58,9 +58,77 @@ const PROFILE_KEY = 'sichuan-mahjong:profile:v1';
 const START_BEANS = 10_000;
 const REFILL_BEANS = 10_000;
 
-/** 出牌速度：每步动画后的停顿（毫秒） */
+/** 出牌速度：控制 AI 思考节奏与动作停顿倍率 */
 export type Speed = 'fast' | 'normal' | 'slow';
-const SPEED_DELAY: Record<Speed, number> = { fast: 120, normal: 320, slow: 620 };
+const SPEED_SCALE: Record<Speed, number> = { fast: 0.25, normal: 1.0, slow: 1.65 };
+
+export interface ThinkContext {
+  readonly speed: Speed;
+  readonly actionType: Action['type'];
+  readonly isClaimPassRepeat?: boolean;
+  readonly isObviousDiscard?: boolean;
+  readonly handLength?: number;
+  readonly rand?: () => number;
+}
+
+/** 拟人化思考耗时（毫秒）：结合阶段、牌面复杂度与三角分布随机抖动，避免机械等间隔出牌 */
+export function computeThinkDelayMs(ctx: ThinkContext): number {
+  const r = ctx.rand ?? Math.random;
+  // 两次 [0,1) 平均形成中心聚集的柔和抖动
+  const jitter = (span: number): number => Math.round(((r() + r()) * 0.5) * span);
+  const scale = SPEED_SCALE[ctx.speed];
+
+  let base = 0;
+  switch (ctx.actionType) {
+    case 'swap':
+      base = 240 + jitter(140);
+      break;
+    case 'dingque':
+      base = 260 + jitter(160);
+      break;
+    case 'pass':
+      if (ctx.isClaimPassRepeat) return Math.round(35 * scale);
+      base = 220 + jitter(160);
+      break;
+    case 'pong':
+    case 'ming_gang':
+    case 'ron':
+      base = 440 + jitter(240);
+      break;
+    case 'zimo':
+    case 'an_gang':
+    case 'bu_gang':
+      base = 680 + jitter(420);
+      break;
+    case 'discard': {
+      if (ctx.isObviousDiscard) {
+        base = 480 + jitter(260);
+      } else {
+        base = 740 + jitter(460);
+        if ((ctx.handLength ?? 13) >= 7 && r() < 0.14) {
+          base += 360 + jitter(280);
+        }
+      }
+      break;
+    }
+  }
+  return Math.round(base * scale);
+}
+
+/** 碰/杠/胡等强表现动作之后的停顿，让横幅、副露动画与中文语音完整落地 */
+export function computePostActionDelayMs(speed: Speed, actionType: Action['type']): number {
+  if (
+    actionType === 'pong' ||
+    actionType === 'ming_gang' ||
+    actionType === 'an_gang' ||
+    actionType === 'bu_gang' ||
+    actionType === 'zimo' ||
+    actionType === 'ron'
+  ) {
+    return Math.round(720 * SPEED_SCALE[speed]);
+  }
+  return 0;
+}
 
 /** 读取累计战绩（localStorage 不可用时回退内存） */
 export function loadProfile(): Profile {
@@ -106,6 +174,8 @@ export class GameController {
   private lastDiscard: number | null = null;
   private banner: string | null = null;
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
+  private pauseTimer: ReturnType<typeof setTimeout> | null = null;
+  private pauseResolve: (() => void) | null = null;
   private busy = false;
   private disposed = false;
   private processed = 0;
@@ -152,6 +222,12 @@ export class GameController {
       clearTimeout(this.bannerTimer);
       this.bannerTimer = null;
     }
+    if (this.pauseTimer !== null) {
+      clearTimeout(this.pauseTimer);
+      this.pauseTimer = null;
+    }
+    this.pauseResolve?.();
+    this.pauseResolve = null;
     this.scene.onTileTap = null;
     this.scene.onTileSwipe = null;
     this.scene.onTileHold = null;
@@ -320,6 +396,7 @@ export class GameController {
   private async pump(): Promise<void> {
     if (this.busy || this.disposed) return;
     this.busy = true;
+    let lastPassPending: unknown = null;
     try {
       // eslint-disable-next-line no-constant-condition
       while (!this.disposed && this.game.phase !== 'ended') {
@@ -329,7 +406,9 @@ export class GameController {
         if (mine.length > 0) break; // 等玩家操作
 
         const seat = seats[0];
+        const pendingBefore = this.game.pending;
         const snapshot = this.game.toSnapshot(seat);
+        const startedAt = nowMs();
         let action: Action | null = null;
         if (this.useWorker && this.workerClient) {
           try {
@@ -348,9 +427,38 @@ export class GameController {
           action = legal[0];
         }
         if (this.disposed) return;
+
+        // 拟人思考停顿：先扣除算法实际计算耗时，避免慢计算叠加慢等待
+        const isClaimPassRepeat = action.type === 'pass' && pendingBefore !== null && pendingBefore === lastPassPending;
+        if (action.type === 'pass' && pendingBefore !== null) lastPassPending = pendingBefore;
+        const pl = snapshot.players[seat];
+        const drawn = snapshot.pending?.kind === 'turn' ? snapshot.pending.drawn : null;
+        const isObviousDiscard =
+          action.type === 'discard' &&
+          ((pl.dingque >= 0 && suitOf(kindOfInstance(action.tile)) === pl.dingque) ||
+            (drawn !== null && kindOfInstance(drawn) === kindOfInstance(action.tile)) ||
+            pl.hand.length <= 4);
+
+        const targetThink = computeThinkDelayMs({
+          speed: this.speed,
+          actionType: action.type,
+          isClaimPassRepeat,
+          isObviousDiscard,
+          handLength: pl.hand.length,
+        });
+        const remainingThink = targetThink - (nowMs() - startedAt);
+        if (remainingThink > 0) {
+          await this.pause(remainingThink);
+          if (this.disposed) return;
+        }
+
         this.game.apply(action);
         this.sync();
-        await this.pause(SPEED_DELAY[this.speed]);
+
+        const postDelay = computePostActionDelayMs(this.speed, action.type);
+        if (postDelay > 0) {
+          await this.pause(postDelay);
+        }
       }
     } finally {
       this.busy = false;
@@ -358,7 +466,15 @@ export class GameController {
   }
 
   private pause(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+    if (ms <= 0 || this.disposed) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.pauseResolve = resolve;
+      this.pauseTimer = setTimeout(() => {
+        this.pauseTimer = null;
+        this.pauseResolve = null;
+        resolve();
+      }, ms);
+    });
   }
 
   private localDecide(snapshot: ReturnType<Game['toSnapshot']>, seat: number): Action {
@@ -610,4 +726,8 @@ function sameTiles(a: readonly number[], b: readonly number[]): boolean {
   const sa = a.slice().sort((x, y) => x - y);
   const sb = b.slice().sort((x, y) => x - y);
   return sa.every((v, i) => v === sb[i]);
+}
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
 }
