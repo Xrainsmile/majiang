@@ -6,7 +6,7 @@ import { buildTileAtlas, faceKey, TILE_H, TILE_W, type TileAtlas } from './tiles
 import {
   computeLayout,
   slotForHand,
-  slotForMeld,
+  slotForMeldActual,
   slotForRiver,
   type Slot,
   type TableLayout,
@@ -373,12 +373,13 @@ export class TableScene {
         }
       }
 
-      // 副露（他家暗杠显示牌背），俯视平铺
+      // 副露（他家暗杠显示牌背），俯视平铺。张数少时放大，方便看清花色点数
+      const meldCounts = sv.melds.map((m) => m.tiles.length);
       sv.melds.forEach((m, gi) => {
         m.tiles.forEach((tile, ti) => {
           seen.add(tile);
           const sp = this.ensureSprite(tile, tile);
-          this.applySlot(sp, slotForMeld(this.layout, seat, gi, ti), true);
+          this.applySlot(sp, slotForMeldActual(this.layout, seat, gi, ti, meldCounts), true);
           this.setStanding(sp, false);
           this.setLift(sp, false);
           sp.dim.visible = false;

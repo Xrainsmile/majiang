@@ -13,7 +13,7 @@ import {
   RIVER_COLS,
   computeLayout,
   slotForHand,
-  slotForMeld,
+  slotForMeldActual,
   slotForRiver,
   type Slot,
 } from '../src/render/layout';
@@ -88,13 +88,14 @@ for (let seat = 0; seat < 4; seat += 1) {
   // 弃牌河：取前 8 张示意
   const river = p.hand.slice(0, RIVER_COLS);
   river.forEach((tile, i) => drawTile(slotForRiver(L, seat, i), tile));
-  // 副露：摆两组示意（碰 + 杠）
+  // 副露：摆两组示意（碰 + 杠），按实际张数取槽位
   const meldTiles = p.hand.slice(0, 7);
-  for (let g = 0; g < 2; g += 1) {
-    for (let t = 0; t < (g === 0 ? 3 : 4); t += 1) {
+  const meldGroups = [3, 4];
+  for (let g = 0; g < meldGroups.length; g += 1) {
+    for (let t = 0; t < meldGroups[g]; t += 1) {
       const tile = meldTiles[g * 3 + t];
       if (tile === undefined) continue;
-      drawTile(slotForMeld(L, seat, g, t), tile);
+      drawTile(slotForMeldActual(L, seat, g, t, meldGroups), tile);
     }
   }
 }
