@@ -242,7 +242,7 @@ describe('牌谱确定性重放', () => {
 });
 
 describe('复盘分析器', () => {
-  it('标出期望差值最大的失误手，且推荐动作合法', () => {
+  it('按出牌顺序标出值得改的手，且推荐动作合法', () => {
     const g = new Game(SICHUAN_108, 555, { dealer: 0 });
     const rng = mulberry32(9);
     let guard = 0;
@@ -259,12 +259,13 @@ describe('复盘分析器', () => {
     for (const item of items) {
       expect(item.loss).toBeGreaterThan(0);
       expect(item.bestScore).toBeGreaterThanOrEqual(item.score);
-      expect(item.note.length).toBeGreaterThan(0);
+      expect(item.verdict.length).toBeGreaterThan(0);
+      expect(item.note).toMatch(/[一二三四五六七八九][万条筒]/);
+      expect(item.note).not.toMatch(/向听|进张|危险度|期望/);
       expect(item.action.type).toBe('discard');
     }
-    // 按期望差值降序
     for (let i = 1; i < items.length; i += 1) {
-      expect(items[i - 1].loss).toBeGreaterThanOrEqual(items[i].loss);
+      expect(items[i - 1].stepIndex!).toBeLessThan(items[i].stepIndex!);
     }
   });
 

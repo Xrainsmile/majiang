@@ -60,8 +60,12 @@ describe('牌谱重放与复盘元数据', () => {
       expect(step.action).toEqual(item.action);
       expect(item.hand).toEqual(step.snapshot.players[step.seat].hand);
       expect(item.hand!.length).toBeGreaterThan(0);
+      expect(item.verdict.length).toBeGreaterThan(0);
       expect(item.note).toMatch(/[一二三四五六七八九][万条筒]/);
-      expect(item.note).not.toContain('牌种');
+      expect(item.note).not.toMatch(/向听|进张|危险度|期望|牌种/);
+    }
+    for (let i = 1; i < items.length; i += 1) {
+      expect(items[i - 1].stepIndex!).toBeLessThan(items[i].stepIndex!);
     }
   });
 });

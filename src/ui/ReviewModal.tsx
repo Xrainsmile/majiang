@@ -65,7 +65,7 @@ export function ReviewModal(props: ReviewModalProps): React.JSX.Element {
         if (!game && !record) throw new Error('缺少可复盘的牌谱数据');
         const g = game ?? replayMatch(record!);
         const steps = stepsFromReplay(g, 0);
-        const items = reviewGame(steps, 5, { timeBudgetMs: 60, rollouts: 48, depth: 10, seed: g.seed });
+        const items = reviewGame(steps, 40, { timeBudgetMs: 60, rollouts: 48, depth: 10, seed: g.seed });
         if (cancelled) return;
         setResult({
           modeName: g.cfg.name,
@@ -108,24 +108,26 @@ export function ReviewModal(props: ReviewModalProps): React.JSX.Element {
               <span>模式：{result.modeName}</span>
               <span>难度：{result.levelLabel}</span>
               <span className={result.delta >= 0 ? 'pos' : 'neg'}>本局盈亏：{signed(result.delta)}</span>
-              <span>共分析 {result.analyzed} 手出牌</span>
-              <span>发现 {result.items.length} 处可改进手</span>
+              <span>共看了 {result.analyzed} 手出牌</span>
+              <span>有 {result.items.length} 手可以下得更好</span>
             </div>
 
             {result.items.length === 0 ? (
               <p className='review-ok'>本局出牌与大师思路基本一致，未发现明显失误。</p>
             ) : (
-              result.items.map((item, idx) => {
+              <>
+              <p className='hint review-key'>按出牌先后排列。红字只说这手差在哪：听牌更慢、好牌更少，或更容易点炮。</p>
+              {result.items.map((item, idx) => {
                 const played = item.action.type === 'discard' ? item.action.tile : null;
                 return (
                   <div className='review-card' key={item.stepIndex ?? idx}>
                     <div className='head'>
                       <span className='step'>第 {item.stepIndex ?? idx + 1} 手</span>
                       <span className='vs'>
-                        你打出 <b>{actionName(result.suits, item.action)}</b> vs 大师推荐{' '}
+                        你打了 <b>{actionName(result.suits, item.action)}</b>，大师会打{' '}
                         <b>{actionName(result.suits, item.best)}</b>
                       </span>
-                      <span className='loss'>期望差 -{Math.round(item.loss)}</span>
+                      <span className='verdict'>{item.verdict}</span>
                     </div>
                     <p className='note'>{item.note}</p>
                     {item.hand && item.hand.length > 0 ? (
@@ -142,7 +144,8 @@ export function ReviewModal(props: ReviewModalProps): React.JSX.Element {
                     ) : null}
                   </div>
                 );
-              })
+              })}
+              </>
             )}
           </>
         ) : null}
