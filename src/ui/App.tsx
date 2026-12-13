@@ -9,7 +9,7 @@ import { Voice } from '../audio/voice';
 import { listMatches, loadOrCreatePlayerId, shortPlayerId, type MatchRecord } from '../storage/db';
 import { assessIdentity, identityTitle, rankChangeLine } from '../player/identity';
 import { isOfflineReady, onOfflineReady } from '../pwa/register';
-import { loadVoiceChoice, saveVoiceChoice, type VoiceChoice } from '../audio/packs';
+import { loadVoiceChoice, RANDOM_VOICE_IDS, saveVoiceChoice, type VoiceChoice } from '../audio/packs';
 import { GameController, loadProfile, type Speed, type UIState } from './controller';
 import { ReviewModal } from './ReviewModal';
 import { StatsModal } from './StatsModal';
@@ -18,14 +18,14 @@ type Screen = 'menu' | 'game';
 
 const MODES: { cfg: RuleConfig; title: string; desc: string }[] = [
   {
-    cfg: SICHUAN_108,
-    title: '三花色血战到底',
-    desc: '108 张 · 换三张 · 定缺 · 查花猪 / 查大叫 / 退税',
+    cfg: SICHUAN_72,
+    title: SICHUAN_72.name,
+    desc: '72 张 · 牌山仅 19 张 · 不定缺 · 高番快节奏',
   },
   {
-    cfg: SICHUAN_72,
-    title: '两花色条筒快节奏',
-    desc: '72 张 · 牌山仅 19 张 · 不定缺 · 高番快节奏',
+    cfg: SICHUAN_108,
+    title: SICHUAN_108.name,
+    desc: '108 张 · 换三张 · 定缺 · 查花猪 / 查大叫 / 退税',
   },
 ];
 
@@ -45,7 +45,7 @@ const SEAT_POS = ['bottom', 'right', 'top', 'left'] as const;
 
 export function App(): React.JSX.Element {
   const [screen, setScreen] = useState<Screen>('menu');
-  const [modeId, setModeId] = useState<string>(SICHUAN_108.id);
+  const [modeId, setModeId] = useState<string>(MODES[0].cfg.id);
   const [level, setLevel] = useState<AILevel>('medium');
   const [speed, setSpeed] = useState<Speed>('normal');
   const [sound, setSound] = useState(true);
@@ -228,19 +228,19 @@ function Menu(props: MenuProps): React.JSX.Element {
         </div>
 
         <div>
-          <div className='hint'>语音</div>
+          <div className='hint'>自己：橘鸦 · 对手语音</div>
           <div className='level-row'>
-            <button
-              className={`chip${props.voiceChoice === 'default' ? ' active' : ''}`}
-              onClick={() => props.onVoice('default')}
-            >
-              默认 · juya
-            </button>
             <button
               className={`chip${props.voiceChoice === 'random' ? ' active' : ''}`}
               onClick={() => props.onVoice('random')}
             >
-              随机 · 7 选 4
+              随机{RANDOM_VOICE_IDS.length}选3
+            </button>
+            <button
+              className={`chip${props.voiceChoice === 'default' ? ' active' : ''}`}
+              onClick={() => props.onVoice('default')}
+            >
+              橘鸦
             </button>
           </div>
         </div>
@@ -295,6 +295,19 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
   const sfxRef = useRef<Sfx | null>(null);
   const voiceRef = useRef<Voice | null>(null);
   const [ui, setUi] = useState<UIState | null>(null);
+  const hasTing = Boolean(ui?.ting.length);
+  const [tingPanel, setTingPanel] = useState<'first' | 'closed' | 'open'>('first');
+  const tingSeen = useRef(false);
+  useEffect(() => {
+    if (!hasTing) {
+      if (tingSeen.current) setTingPanel('closed');
+      return;
+    }
+    tingSeen.current = true;
+    if (tingPanel !== 'first') return;
+    const timer = window.setTimeout(() => setTingPanel('closed'), 3000);
+    return () => window.clearTimeout(timer);
+  }, [hasTing, tingPanel]);
   const [error, setError] = useState<string | null>(null);
   const [showReview, setShowReview] = useState(false);
   const [rankChange, setRankChange] = useState<string | null>(null);
@@ -468,9 +481,14 @@ function GameScreen(props: GameScreenProps): React.JSX.Element {
           </div>
         ) : null}
 
-        {/* 听牌浮层：按 kind 严格去重 */}
-        {ui && ui.ting.length > 0 ? (
-          <div className='ting'>
+        {hasTing && tingPanel === 'closed' ? (
+          <button className='ting-alert' aria-label='展开听牌提示' onClick={() => setTingPanel('open')}>
+            !
+          </button>
+        ) : null}
+        {ui && hasTing && tingPanel !== 'closed' ? (
+          <div className={`ting${ui.actions.length ? ' above-actions' : ''}`}>
+            <button className='ting-close' aria-label='收起听牌提示' onClick={() => setTingPanel('closed')}>×</button>
             <h4>
               听牌 ·{' '}
               {ui.ting[0].discardTile === null

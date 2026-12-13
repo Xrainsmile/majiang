@@ -28,8 +28,8 @@ const REFILL_BEANS = 10_000;
 const LEVEL_LABEL: Readonly<Record<AILevel, string>> = { easy: '入门', medium: '进阶', master: '大师' };
 
 const MODE_ROWS: readonly { id: 'sichuan108' | 'sichuan72'; name: string }[] = [
-  { id: 'sichuan108', name: '三花色血战到底' },
-  { id: 'sichuan72', name: '两花色条筒快节奏' },
+  { id: 'sichuan72', name: '隆昌麻将' },
+  { id: 'sichuan108', name: '成都麻将' },
 ];
 
 function pad2(n: number): string {

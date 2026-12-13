@@ -27,7 +27,7 @@ export interface RuleConfig {
 
 export const SICHUAN_108: RuleConfig = {
   id: 'sichuan108',
-  name: '三花色血战到底',
+  name: '成都麻将',
   suits: ['wan', 'tiao', 'tong'],
   swapThree: true,
   dingque: true,
@@ -42,7 +42,7 @@ export const SICHUAN_108: RuleConfig = {
 
 export const SICHUAN_72: RuleConfig = {
   id: 'sichuan72',
-  name: '两花色条筒快节奏血战',
+  name: '隆昌麻将',
   suits: ['tiao', 'tong'],
   swapThree: false,
   dingque: false,

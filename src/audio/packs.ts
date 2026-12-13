@@ -4,14 +4,14 @@ export interface VoicePack {
   readonly files: readonly string[];
 }
 
-/** 配置 1：四家都用 juya。配置 2：每局从 7 套里抽 4 套，四家各一套。 */
+/** 自己固定橘鸦，对手默认随机 5 选 3。 */
 export type VoiceChoice = 'default' | 'random';
 
 export const DEFAULT_VOICE_ID = 'juya';
 export const SEAT_COUNT = 4;
 
 /** 现网随机池。四爷已下线，jacky 不在交付清单里。 */
-export const RANDOM_VOICE_IDS = ['juya', '军儿', '王老菊', '安陵容', '阿菲', '猫哥', '漠生铁铁'] as const;
+export const RANDOM_VOICE_IDS = ['军儿', '王老菊', '阿菲', '猫哥', '漠生铁铁'] as const;
 
 const CHOICE_KEY = 'sichuan-mahjong:voice-choice:v1';
 
@@ -42,8 +42,8 @@ export function parseVoiceManifest(data: unknown): VoicePack[] {
 
 /**
  * 开局给四家分配音色。
- * 默认：四家都是 juya。
- * 随机：先打乱现网 7 套，留下前 4 套，每家一套，不重复。四爷和清单外的音色不参与。
+ * 固定音色（沿用旧存储值 default）：四家都是橘鸦。
+ * 随机：自己用橘鸦，三家对手不重复。
  */
 export function assignSeatVoices(
   packs: readonly VoicePack[],
@@ -59,7 +59,7 @@ export function assignSeatVoices(
     const pack = ready.get(id);
     return pack ? [pack] : [];
   });
-  const chosen: (VoicePack | null)[] = shuffle(pool, rand).slice(0, SEAT_COUNT);
+  const chosen = [ready.get(DEFAULT_VOICE_ID) ?? null, ...shuffle(pool, rand).slice(0, SEAT_COUNT - 1)];
   while (chosen.length < SEAT_COUNT) chosen.push(null);
   return chosen;
 }
@@ -77,10 +77,10 @@ function shuffle<T>(items: readonly T[], rand: () => number): T[] {
 
 export function loadVoiceChoice(): VoiceChoice {
   try {
-    if (typeof localStorage === 'undefined') return 'default';
-    return localStorage.getItem(CHOICE_KEY) === 'random' ? 'random' : 'default';
+    if (typeof localStorage === 'undefined') return 'random';
+    return localStorage.getItem(CHOICE_KEY) === 'default' ? 'default' : 'random';
   } catch {
-    return 'default';
+    return 'random';
   }
 }
 

@@ -20,6 +20,7 @@ export class Voice {
   onPack: ((names: readonly (string | null)[]) => void) | null = null;
   private on = true;
   private generation = 0;
+  private protectedWin: Promise<void> | null = null;
   private pending: Promise<void> = Promise.resolve();
   private source: AudioBufferSourceNode | null = null;
   private releaseTts: (() => void) | null = null;
@@ -32,7 +33,7 @@ export class Voice {
   private seatPacks: readonly (VoicePack | null)[] = [null, null, null, null];
 
   constructor(opts: { choice?: VoiceChoice; rand?: () => number } = {}) {
-    this.choice = opts.choice ?? 'default';
+    this.choice = opts.choice ?? 'random';
     this.rand = opts.rand ?? Math.random;
     this.loaded = this.loadPack();
   }
@@ -83,7 +84,7 @@ export class Voice {
   speak(id: string, opts: SpeakOpts = {}): void {
     const clip = clipById(id);
     if (!clip) return;
-    if (opts.interrupt !== false) {
+    if (opts.interrupt !== false && !this.protectedWin) {
       this.generation += 1;
       this.stopSource();
       this.releaseTts?.();
@@ -92,6 +93,14 @@ export class Voice {
     const seat = opts.seat ?? 0;
     const gen = this.generation;
     this.pending = this.pending.then(() => this.play(clip, gen, seat)).catch(() => undefined);
+    // 一炮多响或 AI 紧接着出牌时，先让玩家的胡牌主报播完。
+    if (seat === 0 && (id === 'hule' || id === 'zimo')) {
+      const win = this.pending;
+      this.protectedWin = win;
+      void win.then(() => {
+        if (this.protectedWin === win) this.protectedWin = null;
+      });
+    }
   }
 
   /** 胡牌主报之后补一条番型；样本未到位则跳过 */
@@ -102,6 +111,7 @@ export class Voice {
   }
 
   private halt(): void {
+    this.protectedWin = null;
     this.generation += 1;
     this.stopSource();
     this.releaseTts?.();
@@ -127,7 +137,7 @@ export class Voice {
       if (!res.ok) return;
       const assigned = assignSeatVoices(parseVoiceManifest(await res.json()), this.choice, this.rand);
       this.seatPacks = assigned;
-      this.seatNames = assigned.map((pack) => pack?.id ?? null);
+      this.seatNames = assigned.map((pack) => pack?.id === 'juya' ? '橘鸦' : pack?.id ?? null);
       this.onPack?.(this.seatNames);
       const unique = [...new Map(assigned.flatMap((pack) => (pack ? [[pack.id, pack] as const] : []))).values()];
       if (unique.length === 0) return;
@@ -233,6 +243,11 @@ export class Voice {
   }
 
   private speakTextNow(text: string): void {
+    if (this.protectedWin) {
+      const generation = this.generation;
+      this.pending = this.pending.then(() => this.speakText(text, generation));
+      return;
+    }
     this.generation += 1;
     this.stopSource();
     this.releaseTts?.();
