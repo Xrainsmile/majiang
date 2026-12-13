@@ -3,7 +3,7 @@ import { RANK_LABEL, SUIT_LABEL, rankOf, suitOf, type SuitName } from '../engine
 /**
  * 语音样本对照表。
  * 文件放到 public/voice/<音色>/ 下，每个子目录一套。开局从有 mp3 的目录里随机抽一套。
- * 路径与制作脚本的目录一致，例如 public/voice/军儿/01_pai/wan_1.mp3。
+ * 路径与制作脚本的目录一致，例如 public/voice/juya/01_pai/wan_1.mp3。
  * live：现在就会播；没有文件时用系统语音说 text。
  * ready：只有对应 mp3 进包之后才播，制作期间不额外出声。
  * source=pack 的文件已在交付的音效包里。source=record 留给还没交付的新词。

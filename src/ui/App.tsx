@@ -234,13 +234,13 @@ function Menu(props: MenuProps): React.JSX.Element {
               className={`chip${props.voiceChoice === 'default' ? ' active' : ''}`}
               onClick={() => props.onVoice('default')}
             >
-              默认 · 军儿
+              默认 · juya
             </button>
             <button
               className={`chip${props.voiceChoice === 'random' ? ' active' : ''}`}
               onClick={() => props.onVoice('random')}
             >
-              随机 · 5 选 4
+              随机 · 7 选 4
             </button>
           </div>
         </div>
