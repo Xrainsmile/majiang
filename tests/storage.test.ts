@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SICHUAN_72, SICHUAN_108, type RuleConfig } from '../src/engine/rules';
 import { Game } from '../src/engine/game';
 import { mulberry32 } from '../src/engine/tiles';
@@ -7,6 +7,7 @@ import {
   clearMatches,
   getStats,
   listMatches,
+  loadProfile,
   loadProfileAsync,
   recordFromGame,
   saveMatch,
@@ -165,5 +166,22 @@ describe('本地账本与牌谱存储', () => {
     expect(await loadProfileAsync()).toEqual({ beans: 10_000, games: 0, wins: 0 });
     await saveProfileAsync({ beans: 12_300, games: 7, wins: 3 });
     expect(await loadProfileAsync()).toEqual({ beans: 12_300, games: 7, wins: 3 });
+    expect(loadProfile()).toEqual({ beans: 12_300, games: 7, wins: 3 });
+  });
+
+  it('重启后本地副本落后一局，首页与战绩面板都使用较新的记录', async () => {
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => key === 'sichuan-mahjong:profile:v1'
+        ? JSON.stringify({ beans: 8000, games: 100, wins: 30 }) : null,
+      setItem: vi.fn(),
+    });
+    try {
+      const latest = { beans: 8100, games: 101, wins: 31 };
+      await saveProfileAsync(latest);
+      expect(await loadProfileAsync()).toEqual(latest);
+      expect(loadProfile()).toEqual(latest);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

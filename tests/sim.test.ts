@@ -4,7 +4,7 @@ import { Game } from '../src/engine/game';
 import { mulberry32 } from '../src/engine/tiles';
 import { playRandomGame } from '../src/ai/random';
 
-/** 从牌局事件流重放牌张，校验任意时刻全场牌张唯一且总数守恒 */
+/** 校验发牌总数和终局牌张唯一性，不覆盖中间状态。 */
 function replayCheck(game: Game, expected: number): void {
   const seen = new Set<number>();
   for (const e of game.events) {
@@ -46,6 +46,16 @@ describe('随机合法出牌模拟（阶段 1 验收）', () => {
         const res = playRandomGame(g, mulberry32(9_000 + i));
         expect(g.phase).toBe('ended');
         expect(g.ledger.sum).toBe(0);
+        const net = [0, 0, 0, 0];
+        for (const { from, to, amount } of g.ledger.txs) {
+          if (![from, to].every(s => Number.isInteger(s) && s >= 0 && s < 4)
+              || from === to || !Number.isSafeInteger(amount) || amount <= 0) {
+            throw new Error(`${c.name} seed=${1_000_000 + i}: ${from} → ${to}: ${amount}`);
+          }
+          net[from] -= amount;
+          net[to] += amount;
+        }
+        expect(net, `seed=${1_000_000 + i}`).toEqual(res.balances);
         expect(res.balances.reduce((a, b) => a + b, 0)).toBe(0);
         replayCheck(g, c.total);
         winners += res.winners;

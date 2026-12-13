@@ -14,7 +14,6 @@ import {
   type OverallStats,
   type Profile,
 } from '../storage/db';
-import { saveProfile } from './controller';
 
 export interface StatsModalProps {
   onClose: () => void;
@@ -103,7 +102,6 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
     if (!profile) return;
     const next: Profile = { ...profile, beans: profile.beans + REFILL_BEANS };
     setProfile(next);
-    saveProfile(next);
     void saveProfileAsync(next);
     props.onProfileChange?.();
   };

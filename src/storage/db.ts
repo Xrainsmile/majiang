@@ -414,20 +414,28 @@ function writeLocalProfile(p: Profile): void {
   }
 }
 
-/** 读取累计战绩：meta 与 localStorage 两份副本通常一致，只剩一份时取局数更多的那份 */
+let sessionProfile: Profile | undefined;
+
+export function loadProfile(): Profile {
+  return { ...(sessionProfile ?? readLocalProfile() ?? { beans: START_BEANS, games: 0, wins: 0 }) };
+}
+
+/** 同局数优先保留本次会话的补豆结果。 */
 export async function loadProfileAsync(): Promise<Profile> {
   const fromMeta = await withBackend((backend) => backend.getMeta<unknown>(PROFILE_META_KEY)).catch(() => undefined);
   const meta = isProfile(fromMeta) ? fromMeta : null;
-  const local = readLocalProfile();
-  const picked = meta && local ? (meta.games > local.games ? meta : local) : (meta ?? local);
-  return picked
-    ? { beans: picked.beans, games: picked.games, wins: picked.wins }
-    : { beans: START_BEANS, games: 0, wins: 0 };
+  const local = sessionProfile ?? readLocalProfile();
+  if (meta && (!local || meta.games > local.games)) {
+    sessionProfile = { beans: meta.beans, games: meta.games, wins: meta.wins };
+    writeLocalProfile(sessionProfile);
+  }
+  return loadProfile();
 }
 
 /** 保存累计战绩：同步写 localStorage，再写入 meta store */
 export async function saveProfileAsync(p: Profile): Promise<void> {
   const value: Profile = { beans: p.beans, games: p.games, wins: p.wins };
+  sessionProfile = value;
   writeLocalProfile(value);
   await withBackend((backend) => backend.setMeta(PROFILE_META_KEY, value));
 }

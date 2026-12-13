@@ -8,7 +8,8 @@ import type { FanResult } from '../engine/fan';
 import type { TableScene, TableState, SeatView } from '../render/table';
 import type { Sfx } from '../audio/sfx';
 import type { Voice } from '../audio/voice';
-import { recordFromGame, saveMatch, saveProfileAsync, type MatchRecord } from '../storage/db';
+import { loadProfile, recordFromGame, saveMatch, saveProfileAsync, type MatchRecord } from '../storage/db';
+export { loadProfile };
 
 export interface TingInfo {
   readonly kind: number;
@@ -56,8 +57,6 @@ export interface Profile {
 }
 
 const SEAT_LABELS = ['你', '下家', '对家', '上家'] as const;
-const PROFILE_KEY = 'sichuan-mahjong:profile:v1';
-const START_BEANS = 10_000;
 const REFILL_BEANS = 10_000;
 
 /** 出牌速度：控制 AI 思考节奏与动作停顿倍率。快速按原 0.25 再慢 30%，正常速按原 1.0 再慢 20% */
@@ -131,30 +130,6 @@ export function computePostActionDelayMs(speed: Speed, actionType: Action['type'
     return Math.round(1600 * SPEED_SCALE[speed]);
   }
   return 0;
-}
-
-/** 读取累计战绩（localStorage 不可用时回退内存） */
-export function loadProfile(): Profile {
-  try {
-    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(PROFILE_KEY);
-    if (raw) {
-      const p = JSON.parse(raw) as Partial<Profile>;
-      if (typeof p.beans === 'number' && typeof p.games === 'number' && typeof p.wins === 'number') {
-        return { beans: p.beans, games: p.games, wins: p.wins };
-      }
-    }
-  } catch {
-    // 隐私模式等场景下 localStorage 不可用，静默降级
-  }
-  return { beans: START_BEANS, games: 0, wins: 0 };
-}
-
-export function saveProfile(p: Profile): void {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
-  } catch {
-    // 忽略写入失败
-  }
 }
 
 /**
@@ -574,7 +549,6 @@ export class GameController {
     const wins = this.profile.wins + (this.game.players[0].won ? 1 : 0);
     this.profile = { beans, games: this.profile.games + 1, wins };
     this.lastRecord = recordFromGame(this.game, this.level);
-    saveProfile(this.profile);
     // 牌谱与战绩异步落库（IndexedDB 不可用时自动降级为内存 + localStorage），不阻塞结算面板
     void saveMatch(this.lastRecord);
     void saveProfileAsync(this.profile);
@@ -583,7 +557,6 @@ export class GameController {
   /** 输光后一键补豆 */
   refillBeans(): void {
     this.profile = { ...this.profile, beans: this.profile.beans + REFILL_BEANS };
-    saveProfile(this.profile);
     void saveProfileAsync(this.profile);
     this.onChange?.(this.uiState());
   }
