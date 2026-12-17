@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,12 +31,11 @@ const CACHE = ${JSON.stringify(cacheName)};
 const PRECACHE_URLS = ${JSON.stringify(urls, null, 2)};
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE_URLS)));
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -93,8 +93,36 @@ function offlineSwPlugin(): OfflineSwPlugin {
   };
 }
 
+/** 菜单角落给家人核对的版本：本地日期 + 6 位哈希，例如 2026.12.13-a1b2c3 */
+function appVersion(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const date = `${now.getFullYear()}.${month}.${day}`;
+  let hash = '';
+  try {
+    hash = execSync('git rev-parse --short=6 HEAD', {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    hash = '';
+  }
+  if (!/^[0-9a-f]{6,}$/i.test(hash)) {
+    const pkg = fs.readFileSync(path.join(process.cwd(), 'package.json'));
+    hash = createHash('sha256').update(pkg).digest('hex');
+  }
+  return `${date}-${hash.slice(0, 6)}`;
+}
+
+const APP_VERSION = appVersion();
+
 export default defineConfig({
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+  },
   build: {
     target: 'es2022',
   },

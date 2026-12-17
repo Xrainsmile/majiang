@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "voice:manifest": "node scripts/voice-manifest.mjs",
     "test": "vitest run",
+    "sync-server": "node server/index.js",
     "sim": "vitest run tests/sim.test.ts",
     "arena": "vite-node scripts/arena_bench.ts",
     "bench": "vite-node scripts/arena_bench.ts 120 60 12 40"

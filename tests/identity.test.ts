@@ -45,11 +45,11 @@ describe('身份', () => {
     const none = assessIdentity([]);
     expect(none.rank).toBe('未定段');
     expect(none.style).toBe('牌路未定');
-    expect(none.rankLine).toBe('再打 5 局定段。');
+    expect(none.rankLine).toBe('再打 5 局，就能看近期手感。');
     expect(none.tips).toEqual(['再打满 5 局再看牌风。']);
     const four = games(4, () => ({ delta: 1_000, won: true }));
     expect(assessIdentity(four).rank).toBe('未定段');
-    expect(assessIdentity(four).rankLine).toBe('再打 1 局定段。');
+    expect(assessIdentity(four).rankLine).toBe('再打 1 局，就能看近期手感。');
     expect(assessIdentity(four).style).toBe('牌路未定');
   });
 
@@ -61,7 +61,7 @@ describe('身份', () => {
     }));
     const view = assessIdentity(rows);
     expect(view.rank).toBe('熟手');
-    expect(view.rankLine).toBe('最近 20 局胡了 12 局，场均赚 420，是熟手。进阶和大师只有 6 局，满 8 局才够好手。');
+    expect(view.rankLine).toBe('近期手感参考：最近 20 局胡了 12 局，场均赚 420，接近熟手。难一点的对局有 6 局，满 8 局会更接近好手。');
   });
 
   it('难局补到 8 后是好手，不再提难局', () => {
@@ -72,7 +72,7 @@ describe('身份', () => {
     }));
     const view = assessIdentity(rows);
     expect(view.rank).toBe('好手');
-    expect(view.rankLine).toBe('最近 20 局胡了 12 局，场均赚 420，是好手。');
+    expect(view.rankLine).toBe('近期手感参考：最近 20 局胡了 12 局，场均赚 420，接近好手。');
     expect(view.rankLine.includes('满 8 局')).toBe(false);
   });
 
@@ -105,7 +105,7 @@ describe('身份', () => {
     }));
     const view = assessIdentity(rows);
     expect(view.games).toBe(20);
-    expect(view.rankLine).toBe('最近 20 局胡了 0 局，场均亏 100，是初学。');
+    expect(view.rankLine).toBe('近期手感参考：最近 20 局胡了 0 局，场均亏 100，接近初学。');
   });
 
   it('清一色优先于爱杠；同一局对对胡和将对只计一次', () => {
@@ -232,8 +232,8 @@ describe('身份', () => {
 
   it('菜单标题和结算文案', () => {
     const view = assessIdentity([]);
-    expect(identityTitle('A1B2C3', view)).toBe('A1B2C3 · 未定段 · 牌路未定');
-    expect(rankChangeLine('熟手', '入门')).toBe('段位 熟手 → 入门');
-    expect(rankChangeLine('熟手', '熟手')).toBe('段位仍是 熟手');
+    expect(identityTitle('A1B2C3', view)).toBe('A1B2C3 · 近期手感参考 · 牌路未定');
+    expect(rankChangeLine('熟手', '入门')).toBe('近期手感从熟手调成入门');
+    expect(rankChangeLine('熟手', '熟手')).toBe('近期手感仍是熟手');
   });
 });

@@ -97,6 +97,11 @@ export class Sfx {
     [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.4, undefined, i * 0.09));
   }
 
+  /** 升级：比胡牌更短的轻快上行 */
+  levelUp(): void {
+    [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.12, 'sine', 0.28, undefined, i * 0.07));
+  }
+
   /** 结算：短促提示 */
   settle(): void {
     this.tone(660, 0.1, 'sine', 0.3);

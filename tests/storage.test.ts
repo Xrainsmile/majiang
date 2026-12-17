@@ -7,11 +7,16 @@ import {
   clearMatches,
   getStats,
   listMatches,
+  applyRound,
+  commitProfileRound,
   loadProfile,
   loadProfileAsync,
   recordFromGame,
+  resetProfileSessionForTests,
+  resetProfileStorageForTests,
   saveMatch,
   saveProfileAsync,
+  seedRawProfileForTests,
   type MatchRecord,
 } from '../src/storage/db';
 
@@ -163,10 +168,25 @@ describe('本地账本与牌谱存储', () => {
   });
 
   it('saveProfileAsync / loadProfileAsync 读写累计战绩', async () => {
-    expect(await loadProfileAsync()).toEqual({ beans: 10_000, games: 0, wins: 0 });
+    const fresh = await loadProfileAsync();
+    expect(fresh).toMatchObject({ beans: 10_000, games: 0, wins: 0, xp: 0, name: '妈妈', avatar: 'tea' });
+    expect(fresh.lifetime).toEqual({
+      games: 0,
+      wins: 0,
+      zimoCount: 0,
+      totalDelta: 0,
+      maxFan: 0,
+      maxSingleWin: 0,
+      currentWinStreak: 0,
+      bestWinStreak: 0,
+      fanCounts: {},
+    });
     await saveProfileAsync({ beans: 12_300, games: 7, wins: 3 });
-    expect(await loadProfileAsync()).toEqual({ beans: 12_300, games: 7, wins: 3 });
-    expect(loadProfile()).toEqual({ beans: 12_300, games: 7, wins: 3 });
+    const saved = await loadProfileAsync();
+    expect(saved).toMatchObject({ beans: 12_300, games: 7, wins: 3 });
+    expect(saved.lifetime.games).toBe(7);
+    expect(saved.lifetime.wins).toBe(3);
+    expect(loadProfile()).toMatchObject({ beans: 12_300, games: 7, wins: 3 });
   });
 
   it('重启后本地副本落后一局，首页与战绩面板都使用较新的记录', async () => {
@@ -178,10 +198,212 @@ describe('本地账本与牌谱存储', () => {
     try {
       const latest = { beans: 8100, games: 101, wins: 31 };
       await saveProfileAsync(latest);
-      expect(await loadProfileAsync()).toEqual(latest);
-      expect(loadProfile()).toEqual(latest);
+      expect(await loadProfileAsync()).toMatchObject(latest);
+      expect(loadProfile()).toMatchObject(latest);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('applyRound 把一局写进终身累计', async () => {
+    await resetProfileStorageForTests();
+    const won = applyRound(loadProfile(), { delta: 500, won: true, zimo: true, fan: 4, fanNames: ['清一色'] });
+    expect(won).toMatchObject({ beans: 10_500, games: 1, wins: 1 });
+    expect(won.lifetime).toMatchObject({
+      games: 1,
+      wins: 1,
+      zimoCount: 1,
+      totalDelta: 500,
+      maxFan: 4,
+      maxSingleWin: 500,
+      currentWinStreak: 1,
+      bestWinStreak: 1,
+    });
+    expect(won.lifetime.fanCounts).toEqual({ 清一色: 1 });
+    const lost = applyRound(won, { delta: -200, won: false, zimo: false, fan: 0, fanNames: [] });
+    expect(lost).toMatchObject({ beans: 10_300, games: 2, wins: 1 });
+    expect(lost.lifetime.currentWinStreak).toBe(0);
+    expect(lost.lifetime.bestWinStreak).toBe(1);
+    expect(lost.lifetime.totalDelta).toBe(300);
+    expect(lost.lifetime.zimoCount).toBe(1);
+    expect(lost.lifetime.maxSingleWin).toBe(500);
+  });
+
+  it('冷启动超时后打完 1 局不会把历史重置成 1 局', async () => {
+    await resetProfileStorageForTests();
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
+    try {
+      // 内存 meta 即本环境的 IndexedDB：50 局 / 28000 豆。localStorage 保持空白。
+      await saveProfileAsync({ beans: 28_000, games: 50, wins: 22 });
+      resetProfileSessionForTests();
+      const shown = loadProfile();
+      expect(shown).toMatchObject({ beans: 10_000, games: 0, wins: 0 });
+
+      const delta = 350;
+      await saveProfileAsync({ beans: shown.beans + delta, games: shown.games + 1, wins: shown.wins + 1 });
+      const after = await loadProfileAsync();
+      expect(after.games).toBe(51);
+      expect(after.beans).toBe(28_000 + delta);
+      expect(after.wins).toBe(23);
+      expect(after.lifetime.games).toBe(51);
+      expect(after.lifetime.wins).toBe(23);
+      expect(after.beans).not.toBe(10_000 + delta);
+
+      resetProfileSessionForTests();
+      const persisted = await loadProfileAsync();
+      expect(persisted.games).toBe(51);
+      expect(persisted.beans).toBe(28_000 + delta);
+      expect(persisted.wins).toBe(23);
+    } finally {
+      vi.unstubAllGlobals();
+      await resetProfileStorageForTests();
+    }
+  });
+
+  it('冷启动后按本局增量结算，终身番型和豆子一起累加', async () => {
+    await resetProfileStorageForTests();
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
+    try {
+      await saveProfileAsync({ beans: 28_000, games: 50, wins: 22 });
+      resetProfileSessionForTests();
+      const shown = loadProfile();
+      const next = await commitProfileRound(shown, {
+        delta: 350,
+        won: true,
+        zimo: true,
+        fan: 2,
+        fanNames: ['清一色'],
+      });
+      expect(next).toMatchObject({ beans: 28_350, games: 51, wins: 23 });
+      expect(next.lifetime.zimoCount).toBe(1);
+      expect(next.lifetime.totalDelta).toBe(350);
+      expect(next.lifetime.currentWinStreak).toBe(1);
+      expect(next.lifetime.fanCounts).toEqual({ 清一色: 1 });
+    } finally {
+      vi.unstubAllGlobals();
+      await resetProfileStorageForTests();
+    }
+  });
+
+  it('旧版 v1 JSON 自动迁移，豆子、局数、胜局不丢', async () => {
+    await resetProfileStorageForTests();
+    const older = { beans: 27_000, games: 40, wins: 10 };
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => (key === 'sichuan-mahjong:profile:v1' ? JSON.stringify(older) : null),
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
+    try {
+      const rows: MatchRecord[] = [
+        {
+          id: 'mig-1',
+          timestamp: 1,
+          modeId: 'sichuan72',
+          modeName: '隆昌麻将',
+          level: 'easy',
+          seed: 1,
+          dealer: 0,
+          swapDirection: 0,
+          delta: 800,
+          won: true,
+          zimo: true,
+          fan: 4,
+          fanItems: ['清一色 2番', '暗七对 2番'],
+          balances: [800, -800, 0, 0],
+          actionLog: [],
+          stepsCount: 0,
+        },
+        {
+          id: 'mig-2',
+          timestamp: 2,
+          modeId: 'sichuan72',
+          modeName: '隆昌麻将',
+          level: 'easy',
+          seed: 1,
+          dealer: 0,
+          swapDirection: 0,
+          delta: 100,
+          won: true,
+          zimo: false,
+          fan: 1,
+          fanItems: ['平胡'],
+          balances: [100, -100, 0, 0],
+          actionLog: [],
+          stepsCount: 0,
+        },
+        {
+          id: 'mig-3',
+          timestamp: 3,
+          modeId: 'sichuan72',
+          modeName: '隆昌麻将',
+          level: 'easy',
+          seed: 1,
+          dealer: 0,
+          swapDirection: 0,
+          delta: -200,
+          won: false,
+          zimo: false,
+          fan: 0,
+          fanItems: [],
+          balances: [-200, 200, 0, 0],
+          actionLog: [],
+          stepsCount: 0,
+        },
+      ];
+      for (const row of rows) await saveMatch(row);
+      await seedRawProfileForTests({ beans: 28_000, games: 50, wins: 22 });
+
+      const loaded = await loadProfileAsync();
+      expect(loaded.beans).toBe(28_000);
+      expect(loaded.games).toBe(50);
+      expect(loaded.wins).toBe(22);
+      expect(loaded.name).toBe('妈妈');
+      expect(loaded.avatar).toBe('tea');
+      expect(loaded.lifetime.games).toBe(50);
+      expect(loaded.lifetime.wins).toBe(22);
+      expect(loaded.lifetime.zimoCount).toBe(1);
+      expect(loaded.lifetime.totalDelta).toBe(700);
+      expect(loaded.lifetime.maxFan).toBe(4);
+      expect(loaded.lifetime.maxSingleWin).toBe(800);
+      expect(loaded.lifetime.currentWinStreak).toBe(0);
+      expect(loaded.lifetime.bestWinStreak).toBe(2);
+      expect(loaded.lifetime.fanCounts).toEqual({ 清一色: 1, 暗七对: 1, 平胡: 1 });
+
+      resetProfileSessionForTests();
+      const again = await loadProfileAsync();
+      expect(again).toMatchObject({ beans: 28_000, games: 50, wins: 22 });
+      expect(again.lifetime.fanCounts).toEqual({ 清一色: 1, 暗七对: 1, 平胡: 1 });
+      expect(again.xp).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+      await resetProfileStorageForTests();
+    }
+  });
+
+  it('旧档没有经验时从 0 开始，之后不会被更低的经验盖掉', async () => {
+    await resetProfileStorageForTests();
+    try {
+      await seedRawProfileForTests({ beans: 12_000, games: 4, wins: 1 });
+      const loaded = await loadProfileAsync();
+      expect(loaded).toMatchObject({ beans: 12_000, games: 4, wins: 1, xp: 0 });
+      await saveProfileAsync({ ...loaded, xp: 280 });
+      resetProfileSessionForTests();
+      expect((await loadProfileAsync()).xp).toBe(280);
+      await saveProfileAsync({ beans: 12_000, games: 4, wins: 1 });
+      expect(loadProfile().xp).toBe(280);
+      await saveProfileAsync({ ...loadProfile(), xp: 100 });
+      expect(loadProfile().xp).toBe(280);
+      expect(loadProfile().beans).toBe(12_000);
+    } finally {
+      await resetProfileStorageForTests();
     }
   });
 });

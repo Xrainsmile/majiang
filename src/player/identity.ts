@@ -205,11 +205,11 @@ function assessTips(rows: readonly MatchRecord[], style: StyleName): readonly st
 }
 
 function rankLine(games: number, wins: number, avg: number, rank: RankName, provisional: RankName, hard: number): string {
-  if (games < MIN_GAMES) return `再打 ${MIN_GAMES - games} 局定段。`;
+  if (games < MIN_GAMES) return `再打 ${MIN_GAMES - games} 局，就能看近期手感。`;
   const verb = avg < 0 ? '亏' : '赚';
-  const head = `最近 ${games} 局胡了 ${wins} 局，场均${verb} ${Math.abs(avg)}，是${rank}。`;
+  const head = `近期手感参考：最近 ${games} 局胡了 ${wins} 局，场均${verb} ${Math.abs(avg)}，接近${rank}。`;
   if (rank === '熟手' && (provisional === '好手' || provisional === '高手' || provisional === '大师')) {
-    return `${head}进阶和大师只有 ${hard} 局，满 8 局才够${provisional}。`;
+    return `${head}难一点的对局有 ${hard} 局，满 8 局会更接近${provisional}。`;
   }
   return head;
 }
@@ -234,11 +234,12 @@ export function assessIdentity(matches: readonly MatchRecord[]): IdentityView {
   return { rank, style, rankLine: rankLine(games, wins, avg, rank, provisional, hard), tips, games };
 }
 
+/** 近 20 局手感变化。不作为主称号，主称号只看经验等级。 */
 export function rankChangeLine(before: RankName, after: RankName): string {
-  if (before === after) return `段位仍是 ${before}`;
-  return `段位 ${before} → ${after}`;
+  if (before === after) return `近期手感仍是${before}`;
+  return `近期手感从${before}调成${after}`;
 }
 
 export function identityTitle(shortId: string, view: IdentityView): string {
-  return `${shortId} · ${view.rank} · ${view.style}`;
+  return `${shortId} · 近期手感参考 · ${view.style}`;
 }

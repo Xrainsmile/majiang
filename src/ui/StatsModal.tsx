@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AILevel } from '../ai/levels';
+import { ACHIEVEMENTS, earnedAchievementIds } from '../player/achievements';
+import { RELIEF_BEANS, canTakeRelief, rollDaily, takeRelief, todayKey } from '../player/daily';
 import { assessIdentity, identityTitle } from '../player/identity';
 import {
   clearMatches,
@@ -22,8 +24,6 @@ export interface StatsModalProps {
   /** 虚拟豆变动后通知外部刷新 */
   onProfileChange?: () => void;
 }
-
-const REFILL_BEANS = 10_000;
 
 const LEVEL_LABEL: Readonly<Record<AILevel, string>> = { easy: '入门', medium: '进阶', master: '大师' };
 
@@ -56,6 +56,7 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
   const [error, setError] = useState('');
   const [stats, setStats] = useState<OverallStats | null>(null);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
+  const [catalog, setCatalog] = useState<MatchRecord[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [shortId, setShortId] = useState('------');
   const [identity, setIdentity] = useState(() => assessIdentity([]));
@@ -76,6 +77,7 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
         ]);
         if (!alive.current) return;
         setStats(s);
+        setCatalog(all);
         setMatches(all.slice(0, 30));
         setProfile(p);
         setShortId(shortPlayerId(player.id));
@@ -98,9 +100,12 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
     };
   }, []);
 
-  const handleRefill = (): void => {
+  const handleRelief = (): void => {
     if (!profile) return;
-    const next: Profile = { ...profile, beans: profile.beans + REFILL_BEANS };
+    const daily = rollDaily(profile.dailyState, todayKey());
+    const taken = takeRelief(profile.beans, daily);
+    if (!taken) return;
+    const next: Profile = { ...profile, beans: taken.beans, dailyState: taken.state };
     setProfile(next);
     void saveProfileAsync(next);
     props.onProfileChange?.();
@@ -127,6 +132,7 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
         await clearMatches();
         const s = await getStats();
         if (!alive.current) return;
+        setCatalog([]);
         setMatches([]);
         setIdentity(assessIdentity([]));
         setStats(s);
@@ -139,8 +145,11 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
     })();
   };
 
-  const total = stats?.total;
-  const totalDelta = total?.totalDelta ?? 0;
+  const lifetime = profile?.lifetime;
+  const totalGames = lifetime?.games ?? profile?.games ?? 0;
+  const totalWins = lifetime?.wins ?? profile?.wins ?? 0;
+  const winRate = totalGames > 0 ? totalWins / totalGames : 0;
+  const totalDelta = lifetime?.totalDelta ?? 0;
 
   return (
     <div className='modal-backdrop'>
@@ -169,17 +178,23 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
           <div className='stat-card'>
             <span className='label'>虚拟豆</span>
             <span className='value'>{profile?.beans ?? 0}</span>
-            <button className='btn compact' onClick={handleRefill} disabled={!profile}>
-              补豆 +10000
-            </button>
+            {profile && profile.beans <= 0 ? (
+              canTakeRelief(profile.beans, rollDaily(profile.dailyState, todayKey())) ? (
+                <button className='btn compact' onClick={handleRelief}>
+                  领救济豆 +{RELIEF_BEANS}
+                </button>
+              ) : (
+                <span className='hint'>今天的救济豆领过了</span>
+              )
+            ) : null}
           </div>
           <div className='stat-card'>
             <span className='label'>总对局数</span>
-            <span className='value'>{total?.games ?? 0}</span>
+            <span className='value'>{totalGames}</span>
           </div>
           <div className='stat-card'>
             <span className='label'>总胡牌率</span>
-            <span className='value'>{percent(total?.winRate)}</span>
+            <span className='value'>{percent(winRate)}</span>
           </div>
           <div className='stat-card'>
             <span className='label'>累计盈亏</span>
@@ -188,7 +203,39 @@ export function StatsModal(props: StatsModalProps): React.JSX.Element {
         </div>
 
         <div className='stats-section'>
-          <h3>分模式统计</h3>
+          <h3>高光图鉴</h3>
+          <div className='album-grid'>
+            {ACHIEVEMENTS.map((item) => {
+              const lit = profile?.unlockedAchievements[item.id] !== undefined;
+              const earned = profile
+                ? earnedAchievementIds({
+                    games: profile.lifetime.games,
+                    zimoCount: profile.lifetime.zimoCount,
+                    bestWinStreak: profile.lifetime.bestWinStreak,
+                    maxFan: profile.lifetime.maxFan,
+                    fanCounts: profile.lifetime.fanCounts,
+                    matches: catalog.map((match) => ({
+                      level: match.level,
+                      won: match.won,
+                      fan: match.fan,
+                      fanItems: match.fanItems,
+                    })),
+                  }).includes(item.id)
+                : false;
+              return (
+                <div className={`album-card${lit || earned ? ' on' : ''}`} key={item.id}>
+                  <span className='name'>{item.name}</span>
+                  <span className='hint'>
+                    {lit ? `已点亮 · ${item.reward} 豆` : earned ? '已达成，打完一局就发奖励' : `${item.hint} · ${item.reward} 豆`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className='stats-section'>
+          <h3>最近各玩法</h3>
           <table className='stats-table'>
             <thead>
               <tr>

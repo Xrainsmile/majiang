@@ -8,8 +8,26 @@ import type { FanResult } from '../engine/fan';
 import type { TableScene, TableState, SeatView } from '../render/table';
 import type { Sfx } from '../audio/sfx';
 import type { Voice } from '../audio/voice';
-import { loadProfile, recordFromGame, saveMatch, saveProfileAsync, type MatchRecord } from '../storage/db';
+import { assessRoundGrowth, type RoundGrowth } from '../player/growth';
+import { earnedAchievementIds, grantNewAchievements } from '../player/achievements';
+import { applyDailyRound, claimDailyRewards, rollDaily, takeRelief, todayKey } from '../player/daily';
+import {
+  applyRound,
+  isProfileHydrated,
+  loadProfile,
+  listMatches,
+  loadProfileAsync,
+  pickProfileBaseline,
+  recordFromGame,
+  saveMatch,
+  saveProfileAsync,
+  type MatchRecord,
+  type PlayerProfile,
+  type RoundPatch,
+} from '../storage/db';
+
 export { loadProfile };
+export type Profile = PlayerProfile;
 
 export interface TingInfo {
   readonly kind: number;
@@ -42,22 +60,24 @@ export interface UIState {
   readonly currentSeat: number | null;
   /** 定缺阶段：各花色手牌张数与推荐花色 */
   readonly dingque: readonly { suit: number; label: string; count: number; recommended: boolean }[];
-  /** 累计战绩（localStorage） */
+  /** 累计战绩（本机档案，含终身统计） */
   readonly profile: Profile;
+  /** 本局经验、是否升级、是否打破个人纪录。未结算时为 null。 */
+  readonly growth: RoundGrowth | null;
+  /** 本局新点亮的图鉴和茶馆红包。 */
+  readonly honors: readonly Celebration[];
   readonly round: number;
   /** 刚结束的这一局。未结算时为 null。身份用它和牌谱库计算段位变化，不等待落库。 */
   readonly lastRecord: MatchRecord | null;
 }
 
-export interface Profile {
-  /** 累计虚拟豆 */
-  readonly beans: number;
-  readonly games: number;
-  readonly wins: number;
-}
-
 const SEAT_LABELS = ['你', '下家', '对家', '上家'] as const;
-const REFILL_BEANS = 10_000;
+
+export interface Celebration {
+  readonly id: string;
+  readonly title: string;
+  readonly detail: string;
+}
 
 /** 出牌速度：控制 AI 思考节奏与动作停顿倍率。快速按原 0.25 再慢 30%，正常速按原 1.0 再慢 20% */
 export type Speed = 'fast' | 'normal' | 'slow';
@@ -159,7 +179,10 @@ export class GameController {
   private processed = 0;
   private settled = false;
   private profile: Profile = loadProfile();
+  private profileWrite: Promise<void> = Promise.resolve();
   private lastRecord: MatchRecord | null = null;
+  private lastGrowth: RoundGrowth | null = null;
+  private lastHonors: Celebration[] = [];
   private useWorker: boolean;
   private readonly workerClient: {
     decide: (snapshot: ReturnType<Game['toSnapshot']>, seat: number, level: AILevel) => Promise<{ action: Action }>;
@@ -183,6 +206,7 @@ export class GameController {
     this.voice = voice;
     this.workerClient = workerClient;
     this.useWorker = workerClient !== null;
+    void this.catchUpProfile();
 
     this.scene.onTileTap = (tile) => this.onTap(tile);
     this.scene.onTileSwipe = (tile) => this.onSwipe(tile);
@@ -540,25 +564,185 @@ export class GameController {
     }
   }
 
-  /** 结算后把本局盈亏计入累计虚拟豆与战绩 */
+  /** 档案还在读时先用手头的数字，读完后若库里局数更多则换上，避免结算用默认档覆盖。 */
+  private async catchUpProfile(): Promise<void> {
+    try {
+      const stored = await loadProfileAsync();
+      if (this.disposed || this.settled) return;
+      const next = pickProfileBaseline(stored, this.profile);
+      if (
+        next.games !== this.profile.games ||
+        next.wins !== this.profile.wins ||
+        next.beans !== this.profile.beans ||
+        next.revision !== this.profile.revision
+      ) {
+        this.profile = next;
+        this.onChange?.(this.uiState());
+      }
+    } catch {
+      // 结算写库前会再等一次
+    }
+  }
+
+  private enqueueProfile(task: () => Promise<void>): void {
+    this.profileWrite = this.profileWrite.then(task).catch(() => undefined);
+  }
+
+  private captureRound(): RoundPatch {
+    const me = this.game.players[0];
+    return {
+      delta: this.game.ledger.balance[0] ?? 0,
+      won: me.won,
+      zimo: me.win?.zimo ?? false,
+      fan: me.win?.fan.fan ?? 0,
+      fanNames: me.win ? me.win.fan.items.map((item) => item.name) : [],
+    };
+  }
+
+  /** 在已经对齐的档案上记本局豆子和经验。经验只加不减。 */
+  private finishRound(baseline: Profile, round: RoundPatch): Profile {
+    const streak = round.won ? baseline.lifetime.currentWinStreak + 1 : 0;
+    const growth = assessRoundGrowth(baseline.xp, {
+      won: round.won,
+      zimo: round.won && round.zimo,
+      fan: round.won ? round.fan : 0,
+      delta: round.delta,
+      winStreak: streak,
+      level: this.level,
+      previousMaxFan: baseline.lifetime.maxFan,
+      previousMaxWin: baseline.lifetime.maxSingleWin,
+    });
+    this.lastGrowth = growth;
+    if (growth.breakdown.leveledUp) this.sfx.levelUp();
+    const applied = applyRound(baseline, round);
+    const profile: Profile = { ...applied, xp: Math.max(applied.xp, growth.breakdown.after.xp) };
+    const daily = applyDailyRound(rollDaily(profile.dailyState, todayKey()), {
+      won: round.won,
+      zimo: round.won && round.zimo,
+    });
+    const earned = earnedAchievementIds({
+      games: profile.games,
+      zimoCount: profile.lifetime.zimoCount,
+      bestWinStreak: profile.lifetime.bestWinStreak,
+      maxFan: profile.lifetime.maxFan,
+      fanCounts: profile.lifetime.fanCounts,
+      matches: [],
+      masterWin: this.level === 'master' && round.won,
+    });
+    const granted = grantNewAchievements(profile.unlockedAchievements, earned, Date.now());
+    const claimed = claimDailyRewards(daily);
+    let beans = profile.beans;
+    const honors: Celebration[] = [];
+    for (const item of granted.grants) {
+      beans += item.reward;
+      honors.push({ id: item.id, title: item.name, detail: `茶馆奖励 +${item.reward} 豆` });
+    }
+    for (const item of claimed.rewards) {
+      beans += item.reward;
+      honors.push({ id: item.id, title: '茶馆红包', detail: `${item.label} +${item.reward} 豆` });
+    }
+    this.lastHonors = honors;
+    return {
+      ...profile,
+      beans,
+      unlockedAchievements: granted.unlocked,
+      dailyState: claimed.state,
+    };
+  }
+
+  /** 牌谱里已有的大师胜和牌型，补进还没发过奖励的图鉴。 */
+  private absorbHistory(profile: Profile, matches: readonly MatchRecord[]): Profile | null {
+    const earned = earnedAchievementIds({
+      games: profile.games,
+      zimoCount: profile.lifetime.zimoCount,
+      bestWinStreak: profile.lifetime.bestWinStreak,
+      maxFan: profile.lifetime.maxFan,
+      fanCounts: profile.lifetime.fanCounts,
+      matches: matches.map((match) => ({
+        level: match.level,
+        won: match.won,
+        fan: match.fan,
+        fanItems: match.fanItems,
+      })),
+    });
+    const granted = grantNewAchievements(profile.unlockedAchievements, earned, Date.now());
+    if (granted.grants.length === 0) return null;
+    let beans = profile.beans;
+    const honors = [...this.lastHonors];
+    for (const item of granted.grants) {
+      beans += item.reward;
+      honors.push({ id: item.id, title: item.name, detail: `茶馆奖励 +${item.reward} 豆` });
+    }
+    this.lastHonors = honors;
+    return { ...profile, beans, unlockedAchievements: granted.unlocked };
+  }
+
+  /** 结算后把本局盈亏和经验计入档案。档案未合并完时先等待，再按局数更多的那份累加。 */
   private settleProfile(): void {
     if (this.settled) return;
     this.settled = true;
-    const delta = this.game.ledger.balance[0] ?? 0;
-    const beans = Math.max(0, this.profile.beans + delta);
-    const wins = this.profile.wins + (this.game.players[0].won ? 1 : 0);
-    this.profile = { beans, games: this.profile.games + 1, wins };
+    const round = this.captureRound();
     this.lastRecord = recordFromGame(this.game, this.level);
-    // 牌谱与战绩异步落库（IndexedDB 不可用时自动降级为内存 + localStorage），不阻塞结算面板
     void saveMatch(this.lastRecord);
-    void saveProfileAsync(this.profile);
+    const persist = async (baseline: Profile): Promise<void> => {
+      this.profile = this.finishRound(baseline, round);
+      await saveProfileAsync(this.profile);
+      const matches = await listMatches().catch(() => []);
+      const extra = this.absorbHistory(this.profile, matches);
+      if (extra) {
+        this.profile = extra;
+        await saveProfileAsync(this.profile);
+      }
+      if (!this.disposed) this.onChange?.(this.uiState());
+    };
+    if (isProfileHydrated()) {
+      const baseline = pickProfileBaseline(loadProfile(), this.profile);
+      this.profile = this.finishRound(baseline, round);
+      const snapshot = this.profile;
+      this.enqueueProfile(async () => {
+        await saveProfileAsync(snapshot);
+        const matches = await listMatches().catch(() => []);
+        const extra = this.absorbHistory(this.profile, matches);
+        if (!extra) return;
+        this.profile = extra;
+        await saveProfileAsync(this.profile);
+        if (!this.disposed) this.onChange?.(this.uiState());
+      });
+      return;
+    }
+    this.enqueueProfile(async () => {
+      const stored = await loadProfileAsync();
+      const baseline = pickProfileBaseline(stored, this.profile);
+      await persist(baseline);
+    });
   }
 
-  /** 输光后一键补豆 */
+  /** 豆子归零时，每天领一次救济豆。领过了也不拦着继续打。 */
   refillBeans(): void {
-    this.profile = { ...this.profile, beans: this.profile.beans + REFILL_BEANS };
-    void saveProfileAsync(this.profile);
-    this.onChange?.(this.uiState());
+    const applyRelief = (baseline: Profile): Profile | null => {
+      const daily = rollDaily(baseline.dailyState, todayKey());
+      const taken = takeRelief(baseline.beans, daily);
+      if (!taken) return null;
+      return { ...baseline, beans: taken.beans, dailyState: taken.state };
+    };
+    if (isProfileHydrated()) {
+      const baseline = pickProfileBaseline(loadProfile(), this.profile);
+      const next = applyRelief(baseline);
+      if (!next) return;
+      this.profile = next;
+      this.enqueueProfile(() => saveProfileAsync(next));
+      this.onChange?.(this.uiState());
+      return;
+    }
+    this.enqueueProfile(async () => {
+      const stored = await loadProfileAsync();
+      const baseline = pickProfileBaseline(stored, this.profile);
+      const next = applyRelief(baseline);
+      if (!next || this.disposed) return;
+      this.profile = next;
+      await saveProfileAsync(next);
+      this.onChange?.(this.uiState());
+    });
   }
 
   private showBanner(text: string): void {
@@ -688,6 +872,8 @@ export class GameController {
         recommended: (counts[i] ?? 0) === minCount,
       })),
       profile: this.profile,
+      growth: this.lastGrowth,
+      honors: this.lastHonors,
       round: this.round,
       lastRecord: this.lastRecord,
     };

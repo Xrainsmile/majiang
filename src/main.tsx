@@ -8,10 +8,12 @@ import { loadProfileAsync } from './storage/db';
 const el = document.getElementById('root');
 if (!el) throw new Error('缺少 #root 容器');
 registerOfflineSW();
-// IndexedDB 被其他标签页阻塞时仍可进入游戏。
-void Promise.race([loadProfileAsync(), new Promise(resolve => setTimeout(resolve, 1500))])
-  .then(() => createRoot(el).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-  ));
+// IndexedDB 慢或被挡住时，最多等 1.5 秒就先进入游戏。
+// 这时界面可能暂时显示初始豆，结算写库会先等档案读完再合并，不会用默认豆数覆盖旧档。
+void Promise.race([loadProfileAsync(), new Promise((resolve) => setTimeout(resolve, 1500))]).then(() =>
+  createRoot(el).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
+);

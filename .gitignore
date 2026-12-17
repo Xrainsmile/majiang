@@ -7,4 +7,5 @@ coverage
 .DS_Store
 bug/
 preview/
+server/data/
 docs/CODEX_*.md

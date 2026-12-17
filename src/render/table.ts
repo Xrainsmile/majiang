@@ -3,6 +3,7 @@ import gsap from 'gsap';
 import { kindOfInstance, rankOf, suitOf, type SuitName } from '../engine/tiles';
 import type { MeldInfo } from '../engine/fan';
 import { buildTileAtlas, faceKey, TILE_H, TILE_W, type TileAtlas } from './tiles';
+import { canonicalThemeId, drawThemeFeltArt, themeWoodFrame } from '../player/themeArt';
 import {
   computeLayout,
   slotForHand,
@@ -86,8 +87,18 @@ export class TableScene {
   private ready = false;
   private lastState: TableState | null = null;
 
-  static async create(host: HTMLElement, suits: readonly SuitName[]): Promise<TableScene> {
+  private tableBg = '#0f3d2e';
+  private themeId = 'classic';
+
+  static async create(
+    host: HTMLElement,
+    suits: readonly SuitName[],
+    tableBg = '#0f3d2e',
+    themeId?: string,
+  ): Promise<TableScene> {
     const scene = new TableScene();
+    scene.tableBg = /^#[0-9a-fA-F]{6}$/.test(tableBg) ? tableBg : '#0f3d2e';
+    scene.themeId = canonicalThemeId(themeId, scene.tableBg);
     await scene.init(host, suits);
     return scene;
   }
@@ -95,7 +106,7 @@ export class TableScene {
   private async init(host: HTMLElement, suits: readonly SuitName[]): Promise<void> {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     await this.app.init({
-      background: '#0f3d2e',
+      background: this.tableBg,
       antialias: true,
       autoDensity: true,
       resolution: dpr,
@@ -144,10 +155,11 @@ export class TableScene {
     if (!ctx) return;
     ctx.scale(res, res);
 
-    ctx.fillStyle = '#071d16';
+    ctx.fillStyle = shadeHex(this.tableBg, 0.28);
     ctx.fillRect(0, 0, w, h);
 
-    // 双层胡桃木框：外层深胡桃 + 内层浅胡桃，木纹用细线模拟
+    // 双层木框：经典胡桃，青瓷偏橄榄，红木与新春偏暖红，木纹仍用细线
+    const wood = themeWoodFrame(this.themeId);
     const frame = (inset: number, r: number, top: string, bottom: string): void => {
       const g = ctx.createLinearGradient(0, inset, 0, h - inset);
       g.addColorStop(0, top);
@@ -157,8 +169,8 @@ export class TableScene {
       ctx.roundRect(inset, inset, w - inset * 2, h - inset * 2, r);
       ctx.fill();
     };
-    frame(4 * s, 26 * s, '#4a2f1c', '#2c1a0e');
-    frame(10 * s, 22 * s, '#7a5030', '#4f321d');
+    frame(4 * s, 26 * s, wood.outerTop, wood.outerBottom);
+    frame(10 * s, 22 * s, wood.innerTop, wood.innerBottom);
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(10 * s, 10 * s, w - 20 * s, h - 20 * s, 22 * s);
@@ -176,13 +188,20 @@ export class TableScene {
     // 绒面：深翡翠径向渐变
     const fi = 22 * s;
     const rad = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.08, w / 2, h / 2, Math.max(w, h) * 0.72);
-    rad.addColorStop(0, '#1f7f5c');
-    rad.addColorStop(0.55, '#14573f');
-    rad.addColorStop(1, '#0a2f22');
+    rad.addColorStop(0, shadeHex(this.tableBg, 1.7));
+    rad.addColorStop(0.55, this.tableBg);
+    rad.addColorStop(1, shadeHex(this.tableBg, 0.55));
     ctx.fillStyle = rad;
     ctx.beginPath();
     ctx.roundRect(fi, fi, w - fi * 2, h - fi * 2, 16 * s);
     ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(fi, fi, w - fi * 2, h - fi * 2, 16 * s);
+    ctx.clip();
+    drawThemeFeltArt(ctx, this.themeId, fi, fi, w - fi * 2, h - fi * 2);
+    ctx.restore();
 
     // 内圈暗金丝线（双线）
     ctx.strokeStyle = 'rgba(232,195,106,0.55)';
@@ -199,8 +218,8 @@ export class TableScene {
     // 中央罗盘信息盘
     const c = this.layout.center;
     const plate = ctx.createLinearGradient(0, c.y, 0, c.y + c.h);
-    plate.addColorStop(0, 'rgba(10,42,32,0.92)');
-    plate.addColorStop(1, 'rgba(6,24,18,0.92)');
+    plate.addColorStop(0, shadeHex(this.tableBg, 0.7));
+    plate.addColorStop(1, shadeHex(this.tableBg, 0.35));
     ctx.fillStyle = plate;
     ctx.beginPath();
     ctx.roundRect(c.x, c.y, c.w, c.h, 14 * s);
@@ -508,4 +527,15 @@ export class TableScene {
     this.feltTexture = null;
     this.app.destroy(true, { children: true });
   }
+}
+
+function shadeHex(hex: string, factor: number): string {
+  const raw = hex.replace('#', '');
+  const n = Number.parseInt(raw, 16);
+  const channel = (shift: number): number => {
+    const value = Math.round(((n >> shift) & 255) * factor);
+    return Math.max(0, Math.min(255, value));
+  };
+  const parts = [channel(16), channel(8), channel(0)].map((value) => value.toString(16).padStart(2, '0'));
+  return `#${parts.join('')}`;
 }
